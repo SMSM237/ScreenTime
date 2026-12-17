@@ -2,7 +2,9 @@ name: Publish ScreenTime 0.3.0
 on:
   push:
     branches: [main]
-    paths: ['downloads/ScreenTime-0.3.0.apk']
+    paths:
+      - 'downloads/ScreenTime-0.3.0.apk'
+      - '.github/workflows/release.yml'
 
 permissions:
   contents: write
@@ -21,8 +23,9 @@ jobs:
           set -euo pipefail
           apk=ScreenTime-0.3.0.apk
           digest=35d00a3b3da78c999fa35cb72c2fddd644682bf6bc1c8bcdbc1807fc85e95c2b
-          gh api -H 'Accept: application/vnd.github.raw+json' \
-            "repos/$GITHUB_REPOSITORY/contents/downloads/$apk?ref=$GITHUB_SHA" > "$apk"
+          # Decode the JSON content field so the CLI only handles text.
+          gh api "repos/$GITHUB_REPOSITORY/contents/downloads/$apk?ref=$GITHUB_SHA" \
+            --jq '.content' | base64 --decode > "$apk"
           printf '%s  %s\n' "$digest" "$apk" > "$apk.sha256"
           sha256sum -c "$apk.sha256"
           cat > notes.md <<'NOTES'
@@ -36,9 +39,11 @@ jobs:
 
           숫자를 누르면 상세 설정이 열립니다. **기기 연결 → 알림 접근 허용하기**에서 알림과 음악 컨트롤을 활성화할 수 있습니다.
           NOTES
-          gh release create v0.3.0 "$apk" "$apk.sha256" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title 'ScreenTime 0.3.0' --notes-file notes.md
+          if ! gh release view v0.3.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v0.3.0 "$apk" "$apk.sha256" \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title 'ScreenTime 0.3.0' --notes-file notes.md
+          fi
           gh release view v0.3.0 --repo "$GITHUB_REPOSITORY" --json url,assets,isDraft
           gh release download v0.3.0 --repo "$GITHUB_REPOSITORY" --pattern "$apk" --dir verify
           cmp "$apk" "verify/$apk"
