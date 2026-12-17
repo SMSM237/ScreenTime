@@ -1,0 +1,11 @@
+<resources>
+    <style name="ScreenTime" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#9FE9D1</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowSplashScreenBackground">#000000</item>
+    </style>
+</resources>

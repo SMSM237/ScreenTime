@@ -1,0 +1,44 @@
+name: Publish ScreenTime 0.3.0
+on:
+  push:
+    branches: [main]
+    paths: ['downloads/ScreenTime-0.3.0.apk']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.repository == 'SMSM237/ScreenTime'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify and publish the signed APK
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk=ScreenTime-0.3.0.apk
+          digest=35d00a3b3da78c999fa35cb72c2fddd644682bf6bc1c8bcdbc1807fc85e95c2b
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/downloads/$apk?ref=$GITHUB_SHA" > "$apk"
+          printf '%s  %s\n' "$digest" "$apk" > "$apk.sha256"
+          sha256sum -c "$apk.sha256"
+          cat > notes.md <<'NOTES'
+          ## ScreenTime 0.3.0
+
+          Android 12 이상에서 아래 **ScreenTime-0.3.0.apk**를 설치하세요. 기존 **시각** 앱 위에 그대로 업데이트할 수 있습니다.
+
+          - 앱 이름과 알림 접근 표시명을 ScreenTime으로 통일하고 민트색 S와 흰색 T를 사용한 새 아이콘을 적용했습니다.
+          - 시계 화면은 충전기를 빼도 켜져 있습니다. 화면 보호 시간을 30초부터 선택할 수 있습니다.
+          - 새 알림을 받으면 보호 모드가 풀리고, 설정한 시간이 지나면 다시 어두워집니다.
+
+          숫자를 누르면 상세 설정이 열립니다. **기기 연결 → 알림 접근 허용하기**에서 알림과 음악 컨트롤을 활성화할 수 있습니다.
+          NOTES
+          gh release create v0.3.0 "$apk" "$apk.sha256" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title 'ScreenTime 0.3.0' --notes-file notes.md
+          gh release view v0.3.0 --repo "$GITHUB_REPOSITORY" --json url,assets,isDraft
+          gh release download v0.3.0 --repo "$GITHUB_REPOSITORY" --pattern "$apk" --dir verify
+          cmp "$apk" "verify/$apk"
