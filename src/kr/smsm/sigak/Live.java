@@ -21,6 +21,8 @@ final class Live implements Face.PlayActions {
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     final Spectrum spectrum;
     MediaController selected;
+    private Song inspected;
+    private boolean monitor;
     private MediaSession.Token recent;
     private long pauseStarted=-1;
     // Some devices keep their player card visible on pause or during a skip.
@@ -46,11 +48,14 @@ final class Live implements Face.PlayActions {
     void start(){
         if(started||!screen.hasAccess())return;
         started=true;epoch++;
-        NoticeService.display=new WeakReference<>(this);
-        if(NoticeService.connected==null) {
-            try{NoticeService.requestRebind(screen.listener());}catch(RuntimeException ignored){}
+        monitor=screen.options;
+        if(!monitor){
+            NoticeService.display=new WeakReference<>(this);
+            if(NoticeService.connected==null){
+                try{NoticeService.requestRebind(screen.listener());}catch(RuntimeException ignored){}
+            }
+            scheduleList();
         }
-        scheduleList();
         if(manager==null)return;
         try{manager.addOnActiveSessionsChangedListener(sessions,screen.listener(),main);}
         catch(RuntimeException ignored){}
@@ -68,10 +73,11 @@ final class Live implements Face.PlayActions {
         posted.clear();previous.clear();pendingSystem.clear();
         main.removeCallbacksAndMessages(null);
         if(manager!=null)try{manager.removeOnActiveSessionsChangedListener(sessions);}catch(RuntimeException ignored){}
-        clearControllers();selected=null;lastTrack=previousTrack=null;spectrum.stop();
+        clearControllers();selected=null;inspected=lastTrack=previousTrack=null;
+        spectrum.stop(Spectrum.State.OFF);
     }
     void dispose(){
-        stop();worker.shutdownNow();spectrum.stop();
+        stop();worker.shutdownNow();spectrum.dispose();
     }
     void onPost(StatusBarNotification row){
         if(!started)return;
@@ -202,6 +208,7 @@ final class Live implements Face.PlayActions {
             MediaController.Callback cb=new MediaController.Callback(){
                 @Override public void onMetadataChanged(MediaMetadata meta){scheduleTrack();}
                 @Override public void onPlaybackStateChanged(PlaybackState state){scheduleTrack();}
+                @Override public void onAudioInfoChanged(MediaController.PlaybackInfo info){scheduleTrack();}
                 @Override public void onSessionDestroyed(){
                     main.post(()->{
                         if(!started || observing.get(ctl)!=this)return;
@@ -220,10 +227,18 @@ final class Live implements Face.PlayActions {
     }
     private Song describe(MediaController ctl,PlaybackState state,long now){
         MediaMetadata data=ctl.getMetadata();
-        if(data==null)return null;
-        String title=clean(data.getText(MediaMetadata.METADATA_KEY_TITLE));
-        if(title.isEmpty())title=clean(data.getText(MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
-        if(title.isEmpty())return null;
+        String title=data==null?"":clean(data.getText(MediaMetadata.METADATA_KEY_TITLE));
+        if(title.isEmpty()&&data!=null)title=clean(data.getText(MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
+        if(title.isEmpty()){
+            if(state.getState()!=PlaybackState.STATE_PLAYING)return null;
+            // Sessions are controllable even when the player withholds the title.
+            try{
+                PackageManager pm=screen.getPackageManager();
+                title=clean(pm.getApplicationLabel(pm.getApplicationInfo(ctl.getPackageName(),0)));
+            }catch(PackageManager.NameNotFoundException|RuntimeException ignored){}
+            if(title.isEmpty())title="미디어 재생 중";
+            if(data==null)data=new MediaMetadata.Builder().build();
+        }
         long anchor=state.getLastPositionUpdateTime();
         String artist=clean(data.getText(MediaMetadata.METADATA_KEY_ARTIST));
         if(artist.isEmpty())artist=clean(data.getText(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE));
@@ -233,7 +248,7 @@ final class Live implements Face.PlayActions {
                 clean(data.getText(MediaMetadata.METADATA_KEY_MEDIA_ID)),clean(ctl.getPackageName()));
     }
     void showTrack(){
-        if(!started||face.demo>=0)return;
+        if(!started||(!monitor&&face.demo>=0))return;
         Song next=null;
         MediaController candidate=null;
         long now=SystemClock.elapsedRealtime();
@@ -250,7 +265,7 @@ final class Live implements Face.PlayActions {
                 if(state.getState()!=PlaybackState.STATE_PAUSED || recent==null
                         || !recent.equals(ctl.getSessionToken()))continue;
                 Song info=describe(ctl,state,now);
-                Song known=face.song!=null?face.song:lastTrack;
+                Song known=monitor?inspected:(face.song!=null?face.song:lastTrack);
                 if(info==null)info=known;
                 if(info==null)continue;
                 long pos=state.getPosition();
@@ -260,25 +275,57 @@ final class Live implements Face.PlayActions {
             }catch(RuntimeException unavailable){ /* A session can die between callbacks. */ }
         }
         selected=candidate;
-        recent=selected==null?null:selected.getSessionToken();
+        MediaSession.Token token=selected==null?null:selected.getSessionToken();
+        if(!Objects.equals(recent,token))spectrum.reset();
+        recent=token;
         pauseStarted=next==null?-1:next.pausedSince;
         applyTrack(next,now);
     }
     void applyTrack(Song next,long now){
+        Song current=monitor?inspected:face.song;
         if(next!=null&&!next.sameTrack(lastTrack)){
             spectrum.reset();
             previousTrack=lastTrack;lastTrack=next;
-            // Re-evaluate cards that arrived before the MediaSession metadata.
-            scheduleList();
-        }else if(next!=null&&face.song!=null&&Math.abs(next.playhead(now)-face.song.playhead(now))>1200){
+            if(!monitor)scheduleList();
+        }else if(next!=null&&current!=null&&Math.abs(next.playhead(now)-current.playhead(now))>1200){
             spectrum.reset();
         }
-        face.setSong(next,now,true);
+        if(monitor)inspected=next;
+        else face.setSong(next,now,true);
         updateSpectrum();
     }
+    // Only open audio while a local session is playing. The user may have
+    // selected a TV or other device through the music app.
+    private Spectrum.State blocked(){
+        if(!screen.prefs.react)return Spectrum.State.OFF;
+        if(!started)return Spectrum.State.ACCESS;
+        if(!screen.audioAllowed())return Spectrum.State.PERMISSION;
+        if(screen.prefs.style==3)return Spectrum.State.PLAIN;
+        if(!monitor&&face.protectedNow())return Spectrum.State.PROTECTED;
+        Song current=monitor?inspected:face.song;
+        if(selected==null||current==null)return Spectrum.State.WAITING;
+        if(current.paused())return Spectrum.State.PAUSED;
+        try{
+            MediaController.PlaybackInfo info=selected.getPlaybackInfo();
+            if(info!=null&&info.getPlaybackType()==MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE)
+                return Spectrum.State.REMOTE;
+        }catch(RuntimeException unavailable){return Spectrum.State.UNAVAILABLE;}
+        return null;
+    }
     void updateSpectrum(){
-        if(started&&selected!=null&&face.song!=null&&!face.song.paused()&&!face.protectedNow()&&screen.prefs.react&&screen.prefs.style!=3&&screen.audioAllowed())spectrum.start();
-        else spectrum.stop();
+        Spectrum.State reason=blocked();
+        if(reason==null)spectrum.start();
+        else spectrum.stop(reason);
+    }
+    void settingsChanged(){
+        if(!screen.options)return;
+        if(screen.running&&screen.panel.tab==2&&screen.prefs.react&&screen.hasAccess()){
+            start();
+            updateSpectrum();
+        }else{
+            stop();
+            spectrum.stop(screen.prefs.react?Spectrum.State.ACCESS:Spectrum.State.OFF);
+        }
     }
     @Override public void transport(int index){
         if(selected==null||face.song==null)return;

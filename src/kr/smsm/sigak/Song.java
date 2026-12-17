@@ -1,13 +1,13 @@
 package kr.smsm.sigak;
 
 import android.media.session.PlaybackState;
-import java.util.Objects;
+
 
 final class Song {
     final String title,artist,source;
     final long duration,position,at,actions;
     final float speed;
-    final int seed;
+    private final String album,mediaId;
     final long pausedSince;
     boolean paused(){return pausedSince>=0;}
     Song(String name,long length,long pos,long anchor,float rate,long allowed) {
@@ -18,19 +18,19 @@ final class Song {
         this.artist=artist;this.source=source;
         title=name; duration=Math.max(0,length);position=Math.max(0,pos);
         at=anchor;speed=rate;actions=allowed;pausedSince=-1;
-        // Never include the clock or callback timestamp. Seeking back to a section
-        // should reconstruct the same pattern when live data isn't available.
-        seed=Objects.hash(title,artist,album,mediaId,duration/1000);
+        this.album=album;this.mediaId=mediaId;
     }
     // Keep the original identity, even when the player clears its metadata
     // or incorrectly continues to report a positive speed on pause.
     Song(Song track,long stoppedAt,long since,long allowed){
-        title=track.title; artist=track.artist; source=track.source; seed=track.seed;
+        title=track.title; artist=track.artist; source=track.source;
+        album=track.album;mediaId=track.mediaId;
         duration=track.duration; position=Math.max(0,stoppedAt);
         pausedSince=since; at=since; speed=0; actions=allowed;
     }
     boolean sameTrack(Song other){
-        return other!=null && seed==other.seed && title.equals(other.title)
+        return other!=null && title.equals(other.title) && album.equals(other.album)
+                && mediaId.equals(other.mediaId) && duration/1000==other.duration/1000
                 && artist.equals(other.artist) && source.equals(other.source);
     }
     long playhead(long time) {

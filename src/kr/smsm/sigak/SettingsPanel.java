@@ -20,7 +20,11 @@ final class SettingsPanel extends FrameLayout {
     TextView[] modes,tabs,orientation,awake,delay;
     TextView previewTitle,hint;
     View[] chips,styles;
-    TextView thickness,name,done,access,audio,expand;
+    TextView thickness,name,done,access,audio,expand,signalLabel;
+    View signalMeter;
+    private AudioPulse.Frame measured;
+    private long reportAt;
+    private Spectrum.State lastState;
     LinearLayout left,right,surface,design,connect,display;
     SeekBar bar;
     SettingsPanel(ClockActivity c,Options o){
@@ -188,8 +192,8 @@ final class SettingsPanel extends FrameLayout {
             View icon=new View(host){
                 final Rhythm samples=new Rhythm();
                 @Override protected void onDraw(Canvas c){
-                    samples.draw(c,px(12),getHeight()*.5f,getWidth()-px(24),px(38),id,1,
-                     id==prefs.style?prefs.accent():0xffbfc5cb,.58f,20,null,true);
+                    samples.icon(c,px(12),getHeight()*.5f,getWidth()-px(24),px(38),id,
+                     id==prefs.style?prefs.accent():0xffbfc5cb);
                 }
             };
             add(item,icon,56);
@@ -230,11 +234,35 @@ final class SettingsPanel extends FrameLayout {
         paragraph("알림 접근을 허용하면 알림이 표시되고\n재생 중인 곡을 제어할 수 있습니다.");
         access=label("",26,TEXT,600,CENTER);access.setBackground(shape(SOFT,0,17));
         click(access,v->host.accessSettings());add(connect,access,76);
-        gap(connect,32);
+        gap(connect,21);
         add(connect,label("실제 소리에 반응",29,TEXT,600,LEFT),48);
-        paragraph("저음·고음과 강약에 맞춰 움직입니다.\n마이크 권한 필요 · 소리 저장 안 함");
+        paragraph("휴대폰 출력의 박자와 강약을 감지합니다.\n마이크 권한 필요 · 소리 저장 안 함");
         audio=label("",26,TEXT,600,CENTER);
         click(audio,v->host.toggleAudio());add(connect,audio,76);
+        gap(connect,10);
+        LinearLayout status=row();
+        signalLabel=label("",23,MUTED,500,LEFT);
+        attach(status,signalLabel,0,MATCH_PARENT,1);
+        signalMeter=new View(host){
+            final Rhythm meter=new Rhythm();
+            @Override protected void onDraw(Canvas c){
+                int color=measured==null?0xff50555d:prefs.accent();
+                meter.draw(c,0,getHeight()/2f,getWidth(),px(43),0,1,color,measured,true);
+            }
+        };
+        attach(status,signalMeter,px(149),MATCH_PARENT,0);
+        add(connect,status,59);
+        lastState=null;
+    }
+    void analysisChanged(Spectrum.State state,AudioPulse.Frame frame){
+        if(signalLabel==null)return;
+        measured=frame;signalMeter.invalidate();
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(lastState==state&&now<reportAt)return;
+        reportAt=now+400;lastState=state;
+        String text=state.label(frame==null?0:frame.bpm);
+        if(!text.contentEquals(signalLabel.getText()))signalLabel.setText(text);
+        signalLabel.setTextColor(frame==null?MUTED:prefs.accent());
     }
     void refresh(){
         if(surface==null||styles==null)return;
@@ -264,11 +292,12 @@ final class SettingsPanel extends FrameLayout {
             boolean enabled=host.hasAccess();
             access.setText(enabled?"연결됨  ·  접근 설정 열기":"알림 접근 허용하기");
             access.setTextColor(prefs.accent());
-            audio.setText(prefs.react?"켜짐  ·  실시간 소리 분석":"꺼짐  ·  곡과 구간별 패턴");
+            audio.setText(prefs.react?"켜짐  ·  소리 반응 끄기":"소리 반응 켜기");
             audio.setContentDescription(prefs.react?"실제 소리에 반응 끄기":"실제 소리에 반응 켜기");
             audio.setBackground(shape(prefs.react?Face.alpha(prefs.accent(),.13f):SOFT,0,17));
             audio.setTextColor(prefs.react?prefs.accent():TEXT);
         }
+        host.live.settingsChanged();
         preview.invalidate();
     }
 }

@@ -15,105 +15,120 @@ import static org.junit.Assert.*;
 public class PatternTest {
     private static float max(float[] values){
         float top=0;
-        for(float v:values)top=Math.max(v,top);
+        for(float v:values){assertTrue(v>=0&&v<=1);top=Math.max(v,top);}
         return top;
     }
-    private static float[] profile(Song song,double seconds){
-        float[] levels=new float[Rhythm.COUNT],motion=new float[Rhythm.COUNT];
-        new TrackPattern(levels.length).sample(song.seed,seconds,levels.length,levels,motion);
-        return levels;
+    private static byte[] tone(int bin,int strength){
+        byte[] fft=new byte[1024];fft[bin*2]=(byte)strength;return fft;
     }
-    private static double distance(float[] a,float[] b) {
-        double total=0;
-        for(int i=0;i<a.length;i++)total+=Math.abs(a[i]-b[i]);
-        return total/a.length;
-    }
-    @Test public void differentSongsAndSectionsReconstructAfterSeeking(){
-        Song first=new Song("Intro",180000,0,100,1,0,"Alpha","Album","abc","player");
-        Song second=new Song("Intro",180000,0,100,1,0,"Beta","Album","xyz","player");
-        Song sought=new Song("Intro",180000,83000,9000,1,0,"Alpha","Album","abc","player");
-        assertFalse(first.sameTrack(second));
-        assertTrue(first.sameTrack(sought));
-        float[] original=profile(first,83);
-        assertArrayEquals(original,profile(sought,sought.playhead(9000)*.001),0f);
-        assertTrue(distance(original,profile(second,83))>.06);
-        assertTrue(distance(original,profile(first,14))>.06);
-        assertTrue(distance(original,profile(first,83.016))<.05);
-    }
-    @Test public void noStepAtPhraseBoundaries(){
-        Song track=Song.sample(0,0,0);
-        float[] last=profile(track,0);
-        for(int i=1;i<=6000;i++){
-            float[] current=profile(track,i*.01);
-            for(float value:current)assertTrue(value>=0&&value<=1);
-            assertTrue("step at "+i,distance(last,current)<.065);
-            last=current;
-        }
-    }
-    @Test public void dynamicsSilenceAndRouteWithoutSamples(){
-        byte[] empty=new byte[1024],bass=new byte[1024];
-        bass[4]=100;
-        Spectrum.Envelope envelope=new Spectrum.Envelope();
-        assertNull(envelope.update(empty,1));
-        float[] soft=envelope.update(bass,Spectrum.loudness(-4900,-3600));
-        float[] kick=envelope.update(bass,Spectrum.loudness(-880,-230));
-        assertTrue(max(kick)>2*max(soft));
-        for(int i=0;i<25;i++)assertNotNull(envelope.update(empty,0));
-        assertTrue(max(envelope.levels)<.005f);
-        envelope.reset();
-        assertNull(envelope.update(empty,0));
-    }
-    private static Bitmap draw(int style,double seconds,int seed,float[] energy){
+    private static Bitmap draw(int style,AudioPulse.Frame signal){
         Bitmap image=Bitmap.createBitmap(380,72,Bitmap.Config.ARGB_8888);
-        new Rhythm().draw(new Canvas(image),10,36,360,46,style,.45f,0xff9fe9d1,seconds,seed,energy,false);
+        new Rhythm().draw(new Canvas(image),10,36,360,46,style,.45f,0xff9fe9d1,signal,false);
         return image;
     }
-    @Test public void threeStylesRespondToFrequencyAndOffStaysPlain(){
-        float[] bass=new float[24],high=new float[24];
-        byte[] a=new byte[1024],b=new byte[1024];
-        a[6]=99;b[412]=99;
-        assertTrue(Spectrum.measure(a,bass));assertTrue(Spectrum.measure(b,high));
+    @Test public void silentAndUnavailableAreExactlyThePlainProgressBar(){
+        AudioPulse input=new AudioPulse(1024,48000);
+        byte[] empty=tone(0,111);empty[1]=99; // Ignore DC and Nyquist
+        Bitmap plain=draw(3,null);
         for(int style=0;style<4;style++){
-            Bitmap low=draw(style,8,10,bass);
-            // Equal audio at different times should not acquire a simulated beat.
-            assertTrue(low.sameAs(draw(style,36,72,bass)));
-            assertEquals(style==3,low.sameAs(draw(style,8,10,high)));
-            assertEquals(style==3,draw(style,8,10,null).sameAs(draw(style,52,10,null)));
-            assertEquals(style==3,draw(style,8,10,null).sameAs(draw(style,8,72,null)));
+            assertTrue(plain.sameAs(draw(style,input.update(empty,1,style*25))));
+            assertTrue(plain.sameAs(draw(style,null)));
+        }
+        input.update(tone(2,110),1,125);
+        assertNull(input.update(empty,0,300));
+        assertNull(input.update(empty,0,9250));
+        assertNull(input.update(tone(2,110),0,9350));
+    }
+    @Test public void measuredFramesDriveAllThreeStyles(){
+        AudioPulse input=new AudioPulse(1024,48000);
+        AudioPulse.Frame soft=input.update(tone(2,92),AudioPulse.loudness(-4900,-3600),0);
+        AudioPulse.Frame kick=input.update(tone(2,118),AudioPulse.loudness(-880,-230),200);
+        assertTrue(max(kick.bands)>2*max(soft.bands));
+        assertTrue(kick.pulse>soft.pulse);
+        for(int i=0;i<4;i++){
+            assertEquals(i==3,draw(i,soft).sameAs(draw(i,kick)));
+            assertEquals(i==3,draw(i,kick).sameAs(draw(3,null)));
+        }
+        assertTrue(Spectrum.State.ACTIVE.label(120).contains("120 BPM"));
+        assertFalse(Spectrum.State.SILENT.label(120).contains("BPM"));
+    }
+    @Test public void bassAndTrebleOccupyDifferentBands(){
+        AudioPulse input=new AudioPulse(1024,48000);
+        AudioPulse.Frame bass=input.update(tone(2,90),.82f,0);
+        input.reset();
+        AudioPulse.Frame treble=input.update(tone(206,90),.82f,30);
+        assertTrue(bass.bands[1]>.5f&&treble.bands[1]==0);
+        assertTrue(max(treble.bands)>.5f);
+        assertFalse(draw(0,bass).sameAs(draw(0,treble)));
+        assertFalse(draw(2,bass).sameAs(draw(2,treble)));
+    }
+    @Test public void sameSignalDifferentTitlesAndPositionsNeverGenerateMotion(){
+        Song first=new Song("Intro",180000,0,0,1,0,"Alpha","A","1","p1");
+        Song second=new Song("Chorus",210000,0,0,1,0,"Beta","B","2","p2");
+        assertFalse(first.sameTrack(second));
+        Bitmap a=Bitmap.createBitmap(1224,260,Bitmap.Config.ARGB_8888);
+        Bitmap b=Bitmap.createBitmap(1224,260,Bitmap.Config.ARGB_8888);
+        Options options=new Options(org.robolectric.RuntimeEnvironment.getApplication());
+        for(int style=0;style<4;style++){
+            options.style=style;
+            new Rail().player(new Canvas(a),first,260,30,90000,1,options,null,0);
+            new Rail().player(new Canvas(b),second,260,8600,105000,3,options,null,0);
+            // Same progress fraction but different elapsed time and track identity.
+            assertTrue(Bitmap.createBitmap(a,862,80,322,75).sameAs(Bitmap.createBitmap(b,862,80,322,75)));
         }
     }
-
-    @Test public void sectionChangesAreLargeEnoughToSee(){
-        int n=Rhythm.COUNT;
-        TrackPattern profile=new TrackPattern(n);
-        float[] a=new float[n],b=new float[n],m=new float[n],w=new float[n];
-        int similar=0,count=0;
-        double change=0,wave=0;
-        for(int seed=1;seed<=50;seed++){
-            for(int t=0;t<180;t++){
-                profile.sample(seed,t,n,a,m);
-                profile.sample(seed,t+6,n,b,w);
-                double delta=distance(a,b);
-                if(delta<.15)similar++;
-                change+=delta;wave+=distance(m,w);count++;
+    @Test public void noPhantomBeatsDuringSustain(){
+        AudioPulse in=new AudioPulse(1024,48000);
+        byte[] held=tone(2,100);
+        for(int ms=0;ms<14000;ms+=25){
+            AudioPulse.Frame f=in.update(held,1,ms);
+            assertEquals(0,f.bpm);
+            if(ms>=1100)assertEquals(0,f.pulse,.001);
+        }
+    }
+    @Test public void periodicAttacksWithoutMetadata(){
+        for(int target:new int[]{60,75,90,100,110,120,135,160,180}){
+            AudioPulse in=new AudioPulse(1024,48000);
+            byte[] fft=tone(20,12);
+            int beats=0;
+            float previous=0;
+            for(int time=0;time<12000;time+=25){
+                double phase=(time*target%60000)/(double)target;
+                fft[4]=(byte)(100*Math.exp(-phase/52));
+                AudioPulse.Frame f=in.update(fft,.89f,time);
+                if(time>4900)assertEquals("target "+target,target,f.bpm,3);
+                if(f.pulse>previous&&f.pulse>.45f){
+                    beats++;
+                    assertTrue("unexpected pulse at "+time,phase<26);
+                }
+                previous=f.pulse;
             }
+            assertEquals(target/5,beats);
         }
-        assertTrue("bars "+change/count,change/count>.29);
-        assertTrue("wave and dots "+wave/count,wave/count>.31);
-        assertTrue("similar "+similar,similar<count*.1);
     }
-    @Test public void transientsStandOutEvenWithNearlyConstantVolume(){
-        Spectrum.Envelope e=new Spectrum.Envelope();
-        byte[] fft=new byte[1024];
-        for(int i=2;i<fft.length;i+=2)fft[i]=14;
-        for(int i=0;i<80;i++)e.update(fft,.74f);
-        float[] bed=e.levels.clone();
-        fft[4]=62;
-        float[] accent=e.update(fft,.74f);
-        assertTrue(max(accent)>max(bed)+.28f);
-        assertTrue(accent[1]>accent[18]+.28f);
-        assertTrue(Spectrum.loudness(-150,-50)>Spectrum.loudness(-1150,-50)+.14f);
-        e.reset();
-        assertArrayEquals(new Spectrum.Envelope().update(fft,.74f),e.update(fft,.74f),0f);
+    @Test public void absentDownbeatIsNeverFilledInAndSeekClearsHistory(){
+        AudioPulse input=new AudioPulse(1024,48000);
+        byte[] fft=tone(28,12);
+        for(int ms=0;ms<=6500;ms+=25){
+            fft[4]=(byte)(ms%500==0&&ms!=6000?98:0);
+            AudioPulse.Frame f=input.update(fft,1,ms);
+            if(ms==6000){assertEquals(120,f.bpm,2);assertTrue(f.pulse<.03f);}
+        }
+        input.reset();
+        AudioPulse.Frame after=input.update(fft,1,6600);
+        assertEquals(0,after.bpm);
+        for(int i=0;i<after.history.length-1;i++)assertEquals(0,after.history[i],0);
+    }
+    @Test public void tempoFollowsTheNewSectionWithoutSeek(){
+        AudioPulse input=new AudioPulse(1024,48000);
+        byte[] fft=tone(20,12);
+        AudioPulse.Frame result=null;
+        for(int ms=0;ms<20500;ms+=25){
+            int beat=ms<10000?500:750;
+            fft[6]=(byte)((ms-10000)%beat==0?110:0);
+            result=input.update(fft,1,ms);
+            if(ms==9500)assertEquals(120,result.bpm,2);
+        }
+        assertEquals(80,result.bpm,2);
     }
 }

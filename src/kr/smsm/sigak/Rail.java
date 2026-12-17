@@ -164,7 +164,7 @@ final class Rail {
     float folded;
     private long secondsShown=-1;
     String elapsed="";
-    void player(Canvas c,Song track,float h,long time,long pos,float ticker,Options prefs,float[] energy,
+    void player(Canvas c,Song track,float h,long time,long pos,float ticker,Options prefs,AudioPulse.Frame energy,
                 float push) {
         final int accent=prefs.accent();
         float center=X+W/2;
@@ -183,7 +183,7 @@ final class Rail {
             float gap=Math.max(70,p.measureText(elapsed)+15);
             pattern.draw(c,X+gap,h-143,W-gap,56,resting||track.paused()?3:prefs.style,
                     track.duration>0?clamp(pos/(float)track.duration):-1,
-                    accent,pos*.001,track.seed,energy,false);
+                    accent,energy,false);
             skip(c,center-122,h-59,-1,track.can(android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS)?WHITE:0xff535963);
             skip(c,center+122,h-59,1,track.can(android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT)?WHITE:0xff535963);
             if(folded>0)c.restore();

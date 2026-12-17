@@ -104,6 +104,7 @@ public final class ClockActivity extends Activity {
                 }).start();
     }
     void closePanel(int mode){
+        live.stop();
         options=false;prefs.save();
         face.protect(mode>=0&&panel.showingSaver(),false);
         face.setVisibility(View.VISIBLE);
@@ -150,7 +151,7 @@ public final class ClockActivity extends Activity {
         super.onRequestPermissionsResult(code,permissions,grants);
         if(code==AUDIO){
             prefs.react=grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED;
-            if(!prefs.react)toast("소리 반응을 끄고 곡별 기본 모션을 유지합니다.");
+            if(!prefs.react)toast("마이크 권한이 없어 직선 막대로 표시합니다.");
             prefs.save();panel.refresh();
         }
     }

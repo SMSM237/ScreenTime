@@ -101,21 +101,15 @@ public class ClockTest {
             }
         }
     }
-    @Test public void spectrumAndOff() {
-        byte[] fft=new byte[1024];float[] env=new float[24];
-        Assert.assertFalse(Spectrum.measure(fft,env));fft[20]=99;
-        Assert.assertTrue(Spectrum.measure(fft,env));
-        double max=0;
-        for(float x:env){Assert.assertTrue(x<=1&&x>=0);max=Math.max(x,max);}
-        Assert.assertTrue(max>.42);
-        Rhythm r=new Rhythm();
-        for(int j=0;j<4;j++){
-            Bitmap a=Bitmap.createBitmap(400,70,Bitmap.Config.ARGB_8888);
-            Bitmap b=Bitmap.createBitmap(400,70,Bitmap.Config.ARGB_8888);
-            r.draw(new Canvas(a),18,35,360,48,j,.45f,0xff99ffdd,4.6,42,null,false);
-            r.draw(new Canvas(b),18,35,360,48,j,.45f,0xff99ffdd,5.4,42,null,false);
-            Assert.assertEquals(j==3,a.sameAs(b));
-        }
+    @Test public void silentTrackUsesOnlyClockTicks() {
+        Context ctx=RuntimeEnvironment.getApplication();
+        Face v=new Face(ctx,new Options(ctx));
+        v.setSong(new Song("Live",170000,24000,0,1,0),0,false);
+        Bitmap frame=Bitmap.createBitmap(1224,924,Bitmap.Config.ARGB_8888);
+        v.render(new Canvas(frame),1224,924,WALL,2000);
+        Assert.assertTrue(v.nextTick(WALL)>0);
+        Assert.assertEquals("0:26",v.rail.elapsed);
+        frame.recycle();
     }
     @Test public void settingAndSource() {
         try(org.robolectric.android.controller.ActivityController<ClockActivity> ctrl=Robolectric.buildActivity(ClockActivity.class).setup()){

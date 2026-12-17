@@ -24,7 +24,7 @@ final class Face extends View {
     long pendingSeek;
     static final long PAUSE_HOLD=30000L;
     final Fade notices=new Fade(), music=new Fade(), pressure=new Fade(), collapse=new Fade();
-    float[] sound;
+    AudioPulse.Frame sound;
     long noticeStart,trackStart;
     Song song;
     int demo=-1,trackIndex;
@@ -328,9 +328,8 @@ final class Face extends View {
             rail.player(c,song,height,now,seeking?pendingSeek:song.playhead(now),
                 (now-trackStart)*.001f,options,seeking?null:sound,pressure.get(now));
             c.restore();
-            // Live input requests a frame per measurement. Synthetic motion
-            // still uses the display clock, and static progress updates on ticks.
-            animated|=(!rail.resting&&!song.paused()&&options.style!=3&&sound==null)||seeking;
+            // Spectrum requests a frame per measurement. Silence uses regular clock ticks.
+            animated|=seeking;
         }else if(m==0&&music.destination==0) song=null;
         animated|=rail.moving;
         c.restore();

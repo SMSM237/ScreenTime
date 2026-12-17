@@ -1,9 +1,9 @@
-name: Publish ScreenTime 0.3.2
+name: Publish ScreenTime 0.4.0
 on:
   push:
     branches: [main]
     paths:
-      - 'downloads/ScreenTime-0.3.2.apk'
+      - 'downloads/ScreenTime-0.4.0.apk'
       - '.github/workflows/release.yml'
 
 permissions:
@@ -21,31 +21,39 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          apk=ScreenTime-0.3.2.apk
-          digest=434a6a5226c6204263de9ea352195f483028e1c4ea5e0c2f48ee80312e2d0c16
+          apk=ScreenTime-0.4.0.apk
+          digest=5eb3aa1093103a6d705d323e787edbfcb82fd4d4dd5be2a0ea1fde642c3c1ab8
           # Decode the JSON content field so the CLI only handles text.
           gh api "repos/$GITHUB_REPOSITORY/contents/downloads/$apk?ref=$GITHUB_SHA" \
             --jq '.content' | base64 --decode > "$apk"
           printf '%s  %s\n' "$digest" "$apk" > "$apk.sha256"
           sha256sum -c "$apk.sha256"
+          demo=ScreenTime-Dawn-Loop.mp4
+          gh api "repos/$GITHUB_REPOSITORY/contents/screenshots/$demo?ref=$GITHUB_SHA" --jq '.content' | base64 --decode > "$demo"
+          echo "651926c1a4fd1b987ea81f18a0273879bd856d9bf798c3c0a0cd99a41911e83a  $demo" | sha256sum -c -
           cat > notes.md <<'NOTES'
-          ## ScreenTime 0.3.2
+          ## ScreenTime 0.4.0
 
-          Android 12 이상에서 아래 **ScreenTime-0.3.2.apk**를 설치하세요. 기존 ScreenTime 및 시각 앱 위에 그대로 업데이트할 수 있습니다.
+          Android 12 이상에서 아래 **ScreenTime-0.4.0.apk**를 설치하세요. 기존 ScreenTime 및 시각 앱 위에 그대로 업데이트할 수 있습니다.
 
-          - 일시정지하면 30초간 같은 자리에 ▶가 표시됩니다. 그 뒤에는 아래쪽에 곡명과 ▶만 남습니다. 음악 앱이 재생 세션을 유지하는 동안 시계에서 바로 이어 들을 수 있습니다.
-          - One UI의 `MediaOngoingActivity`가 시계의 알림 공간을 차지하던 문제를 수정했습니다. 휴대폰 상단바의 미디어 버튼은 그대로 사용할 수 있습니다.
-          - 기본 패턴은 곡 정보와 재생 위치에 따라 봉우리의 위치와 개수, 물결의 폭이 달라집니다. 실제 소리에 맞추려면 **시계 숫자 → 기기 연결 → 실제 소리에 반응**을 켜고 마이크 권한을 허용하세요.
+          - 곡 정보와 시간으로 만들던 패턴을 제거했습니다. 실제 소리의 박자와 강약이 막대·물결·점에 반영됩니다.
+          - Android 미디어 세션에서 재생 앱을 자동으로 감지합니다. 앱마다 지원하는 기능은 다를 수 있습니다.
+          - 소리가 없거나 분석이 불가능할 때는 직선 막대로 재생 위치만 표시합니다. 일시정지 중에는 이전처럼 시계에서 이어 듣기를 지원합니다.
 
-          [일시정지 화면](https://github.com/SMSM237/ScreenTime/tree/v0.3.2#잠시-멈췄다가-이어-듣기) · [두 곡의 재생 패턴 비교](https://github.com/SMSM237/ScreenTime/blob/v0.3.2/screenshots/patterns.gif)
+          **사용 방법**
 
-          Android 17 Robolectric 자동 테스트 33개를 통과했습니다. 실물 폴드8의 One UI 알림과 음악 앱별 재생 동작은 추가 확인이 필요합니다.
+          시계 숫자를 누르고 **기기 연결 → 소리 반응 켜기**를 선택한 뒤 마이크 권한을 허용하세요. 같은 화면에서 출력 신호와 추정 BPM을 확인할 수 있습니다. 마이크로 주변 소리를 녹음하지 않습니다.
+
+          [16초 시연 영상](https://github.com/SMSM237/ScreenTime/releases/download/v0.4.0/ScreenTime-Dawn-Loop.mp4) · [설정 화면](https://github.com/SMSM237/ScreenTime/blob/v0.4.0/screenshots/connection.png)
+
+          Android 17 Robolectric 자동 테스트 39개를 통과했습니다. 실제 폴드8의 Spotify 및 다른 음악 앱과 블루투스 출력은 추가 확인이 필요합니다.
           NOTES
-          if ! gh release view v0.3.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create v0.3.2 "$apk" "$apk.sha256" \
+          if ! gh release view v0.4.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v0.4.0 "$apk" "$apk.sha256" "$demo" \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title 'ScreenTime 0.3.2' --notes-file notes.md
+              --title 'ScreenTime 0.4.0' --notes-file notes.md
           fi
-          gh release view v0.3.2 --repo "$GITHUB_REPOSITORY" --json url,assets,isDraft
-          gh release download v0.3.2 --repo "$GITHUB_REPOSITORY" --pattern "$apk" --dir verify
+          gh release view v0.4.0 --repo "$GITHUB_REPOSITORY" --json url,assets,isDraft
+          gh release download v0.4.0 --repo "$GITHUB_REPOSITORY" --pattern "$apk" --pattern "$demo" --dir verify
           cmp "$apk" "verify/$apk"
+          cmp "$demo" "verify/$demo"
