@@ -1,9 +1,9 @@
-name: Publish ScreenTime 0.3.0
+name: Publish ScreenTime 0.3.1
 on:
   push:
     branches: [main]
     paths:
-      - 'downloads/ScreenTime-0.3.0.apk'
+      - 'downloads/ScreenTime-0.3.1.apk'
       - '.github/workflows/release.yml'
 
 permissions:
@@ -21,29 +21,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          apk=ScreenTime-0.3.0.apk
-          digest=35d00a3b3da78c999fa35cb72c2fddd644682bf6bc1c8bcdbc1807fc85e95c2b
+          apk=ScreenTime-0.3.1.apk
+          digest=0a22c65243613991ee6c874449583a0d12736f1ae24c78e164ca1af628692336
           # Decode the JSON content field so the CLI only handles text.
           gh api "repos/$GITHUB_REPOSITORY/contents/downloads/$apk?ref=$GITHUB_SHA" \
             --jq '.content' | base64 --decode > "$apk"
           printf '%s  %s\n' "$digest" "$apk" > "$apk.sha256"
           sha256sum -c "$apk.sha256"
           cat > notes.md <<'NOTES'
-          ## ScreenTime 0.3.0
+          ## ScreenTime 0.3.1
 
-          Android 12 이상에서 아래 **ScreenTime-0.3.0.apk**를 설치하세요. 기존 **시각** 앱 위에 그대로 업데이트할 수 있습니다.
+          Android 12 이상에서 아래 **ScreenTime-0.3.1.apk**를 설치하세요. 기존 ScreenTime 및 시각 앱 위에 그대로 업데이트할 수 있습니다.
 
-          - 앱 이름과 알림 접근 표시명을 ScreenTime으로 통일하고 민트색 S와 흰색 T를 사용한 새 아이콘을 적용했습니다.
-          - 시계 화면은 충전기를 빼도 켜져 있습니다. 화면 보호 시간을 30초부터 선택할 수 있습니다.
-          - 새 알림을 받으면 보호 모드가 풀리고, 설정한 시간이 지나면 다시 어두워집니다.
+          - 상단바의 음악 재생 컨트롤을 ScreenTime 알림 목록에서 제외했습니다. 음악만 재생하면 초와 하단 플레이어가 함께 보입니다. 휴대폰 상단바의 재생 버튼은 그대로 사용할 수 있습니다.
+          - 막대·물결·점 패턴이 곡과 재생 구간에 따라 바뀝니다. 기본 모드는 곡 정보와 재생 위치를 사용합니다.
+          - 저음·고음과 소리의 강약에 맞추려면 **시계 숫자 → 기기 연결 → 실제 소리에 반응**을 켜고 마이크 권한을 허용하세요. 기기에서 출력 분석을 지원하지 않으면 기본 패턴을 사용합니다.
 
-          숫자를 누르면 상세 설정이 열립니다. **기기 연결 → 알림 접근 허용하기**에서 알림과 음악 컨트롤을 활성화할 수 있습니다.
+          [두 곡의 재생 구간별 패턴 비교](https://github.com/SMSM237/ScreenTime/blob/v0.3.1/screenshots/patterns.gif)
+
+          Android 17 Robolectric 자동 테스트 26개를 통과했습니다. 실기기에서의 One UI 알림 형식과 음악 앱별 오디오 출력은 추가 확인이 필요합니다.
           NOTES
-          if ! gh release view v0.3.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create v0.3.0 "$apk" "$apk.sha256" \
+          if ! gh release view v0.3.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v0.3.1 "$apk" "$apk.sha256" \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title 'ScreenTime 0.3.0' --notes-file notes.md
+              --title 'ScreenTime 0.3.1' --notes-file notes.md
           fi
-          gh release view v0.3.0 --repo "$GITHUB_REPOSITORY" --json url,assets,isDraft
-          gh release download v0.3.0 --repo "$GITHUB_REPOSITORY" --pattern "$apk" --dir verify
+          gh release view v0.3.1 --repo "$GITHUB_REPOSITORY" --json url,assets,isDraft
+          gh release download v0.3.1 --repo "$GITHUB_REPOSITORY" --pattern "$apk" --dir verify
           cmp "$apk" "verify/$apk"

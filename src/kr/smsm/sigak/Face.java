@@ -185,8 +185,8 @@ final class Face extends View {
     void setSong(Song next,long now,boolean animate){
         if(protectedNow())animate=false;
         if(next!=null) {
-            if(song==null||!next.title.equals(song.title)||music.destination==0){
-                trackStart=now;seeking=false;
+            if(!next.sameTrack(song)||music.destination==0){
+                trackStart=now;seeking=false;sound=null;
             }
             song=next;
         }else if(!animate){song=null;}
@@ -306,9 +306,11 @@ final class Face extends View {
             if(appear<1)c.saveLayerAlpha(Rail.X-2,height-250,1187,height,(int)(appear*255));else c.save();
             c.translate(0,(1-appear)*96);
             rail.player(c,song,height,now,seeking?pendingSeek:song.playhead(now),
-                (now-trackStart)*.001f,options,sound,pressure.get(now));
+                (now-trackStart)*.001f,options,seeking?null:sound,pressure.get(now));
             c.restore();
-            animated|=(!rail.resting&&options.style!=3)||seeking;
+            // Live input requests a frame per measurement. Synthetic motion
+            // still uses the display clock, and static progress updates on ticks.
+            animated|=(!rail.resting&&options.style!=3&&sound==null)||seeking;
         }else if(m==0&&music.destination==0) song=null;
         animated|=rail.moving;
         c.restore();

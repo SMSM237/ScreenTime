@@ -2,7 +2,7 @@
 
 <h1 align="center">ScreenTime</h1>
 
-<p align="center">시·분을 크게 띄우고 초 자리에 알림과 음악 컨트롤을 보여 주는 Android 가로 시계입니다.</p>
+<p align="center">한 줄 시계에 새 알림과 곡에 맞춰 움직이는 음악 컨트롤을 함께 보여 주는 Android 가로 시계입니다.</p>
 
 <p align="center">
   <img src="screenshots/time.png" width="49%" alt="민트색 시와 흰색 분·초가 화면을 채운 기본 시계">
@@ -10,16 +10,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SMSM237/ScreenTime/releases/download/v0.3.0/ScreenTime-0.3.0.apk"><strong>APK 다운로드</strong></a> ·
-  <a href="https://github.com/SMSM237/ScreenTime/releases/tag/v0.3.0">v0.3.0 릴리스</a> ·
-  <a href="downloads/ScreenTime-0.3.0.apk.sha256">SHA-256</a> · Android 12 이상 · <a href="LICENSE">MIT</a> · SMSM
+  <a href="https://github.com/SMSM237/ScreenTime/releases/download/v0.3.1/ScreenTime-0.3.1.apk"><strong>APK 다운로드</strong></a> ·
+  <a href="https://github.com/SMSM237/ScreenTime/releases/tag/v0.3.1">v0.3.1 릴리스</a> ·
+  <a href="downloads/ScreenTime-0.3.1.apk.sha256">SHA-256</a> · Android 12 이상 · <a href="LICENSE">MIT</a> · SMSM
 </p>
 
-**충전기를 빼도 시계는 켜져 있습니다.** 휴대폰의 자동 꺼짐 시간이 15초여도 시계 화면은 유지됩니다. 설정을 열거나 다른 앱으로 이동하면 휴대폰의 원래 설정이 적용됩니다.
+**v0.3.1**에서는 휴대폰 상단바의 미디어 컨트롤을 시계 알림 목록에서 걸러 냅니다. 음악만 재생하면 초가 그대로 보이고 하단에 플레이어 하나가 표시됩니다. [두 곡의 구간별 패턴을 비교해 보세요.](#곡과-구간에-따라-달라지는-재생-막대)
 
 ## 처음 사용하기
 
-1. [ScreenTime-0.3.0.apk](https://github.com/SMSM237/ScreenTime/releases/download/v0.3.0/ScreenTime-0.3.0.apk)를 설치합니다. 기존 **시각** 앱을 사용 중이면 삭제하지 않고 업데이트하세요. 이름과 아이콘이 바뀌어도 시계 디자인 설정은 유지됩니다.
+1. [ScreenTime-0.3.1.apk](https://github.com/SMSM237/ScreenTime/releases/download/v0.3.1/ScreenTime-0.3.1.apk)를 설치합니다. 기존 **ScreenTime** 또는 **시각** 앱 위에 설치하면 시계 디자인 설정이 유지됩니다.
 2. 가로 화면에서 **숫자**를 누르면 상세 설정이 열립니다. 시계만 쓸 때는 별도 권한이 필요 없습니다.
 3. 알림과 음악을 함께 보려면 **기기 연결 → 알림 접근 허용하기**를 누르고 Android 설정에서 **ScreenTime**을 허용합니다. 앱으로 돌아와 **완료**를 누릅니다.
 
@@ -40,6 +40,22 @@
 </p>
 
 **디자인**에서 숫자 굵기와 일곱 가지 강조 색을 고를 수 있습니다. 재생 막대는 막대·물결·점 중에서 선택하거나 패턴을 끌 수 있습니다. 왼쪽 미리보기에 변경 사항이 바로 반영됩니다.
+
+## 곡과 구간에 따라 달라지는 재생 막대
+
+![두 곡의 16초와 1분 23초 지점에서 막대, 물결, 점 패턴을 비교한 앱 실행 화면](screenshots/patterns.gif)
+
+위는 *Midnight Walk*, 아래는 *Slow Tide*입니다. 왼쪽은 16초, 오른쪽은 1분 23초부터 재생한 모습입니다. 앱의 기본 패턴을 막대·물결·점 순서로 보여 줍니다.
+
+- **기본 패턴**은 곡명, 아티스트, 앨범, 곡 ID와 길이 등 음악 앱이 제공하는 정보와 재생 위치로 만듭니다. 같은 곡 안에서도 높이와 간격, 움직임이 달라집니다. 같은 지점으로 이동하면 해당 구간의 모양이 다시 나타납니다. 이 모드에서는 소리를 분석하지 않습니다.
+- **실제 소리에 반응**하려면 시계 숫자를 누르고 **기기 연결 → 실제 소리에 반응**을 켠 뒤 Android 마이크 권한을 허용하세요. 24개 주파수 대역의 세기에 따라 왼쪽은 저음, 오른쪽은 고음에 반응합니다. 지원하는 기기에서는 소리의 강약도 반영합니다. 분석할 수 없는 출력에서는 기본 패턴을 사용합니다.
+- **디자인 → 재생 막대 패턴 → 끄기**를 선택하면 경과 시간과 직선 진행 막대만 남습니다. 화면 보호 중에는 애니메이션과 소리 분석을 멈춥니다.
+
+<p align="center">
+  <img src="screenshots/music.png" width="65%" alt="일반 알림이 없을 때 초가 보이고 오른쪽 아래에 음악 컨트롤러 하나만 표시되는 시계">
+</p>
+
+휴대폰 상단바의 재생 버튼은 그대로 사용할 수 있습니다. 시계 안에서는 미디어 컨트롤이 알림 칸을 차지하거나 보호 모드를 깨우지 않습니다. 메시지나 일정 알림이 오면 초 자리에 나타나며 음악 컨트롤은 아래쪽에 고정됩니다.
 
 ## 화면을 켜 둔 채 보호하기
 
@@ -71,7 +87,7 @@ v0.2.1 이하에서 업데이트하면 **화면 켜짐 유지**만 처음 한 �
 </p>
 
 - **알림 접근**을 허용하면 시계가 열려 있을 때 현재 알림과 재생 세션을 읽습니다. 묶음 요약, 진행 중인 작업과 미디어 알림은 목록에서 제외합니다. 시스템의 팝업 설정은 그대로 유지됩니다. 공유 공간에서는 다른 사람이 알림 내용을 볼 수 있습니다.
-- **실제 소리에 반응**은 기본으로 꺼져 있습니다. 켜면 Android 마이크 권한을 요청하고 `Visualizer`로 기기 출력의 주파수 크기를 읽습니다. 다른 앱의 소리도 반영될 수 있습니다. 이 기능이 꺼져 있거나 지원되지 않으면 곡명과 길이, 재생 위치를 바탕으로 패턴을 그립니다.
+- **실제 소리에 반응**은 기본으로 꺼져 있습니다. 이 기능은 Android `Visualizer`로 기기 출력 신호를 읽습니다. 여러 앱이 동시에 소리를 내면 다른 앱의 소리도 반영될 수 있습니다.
 - 설정은 기기에 저장합니다. 알림 본문과 오디오를 파일로 남기지 않습니다. 앱은 인터넷 권한을 요청하지 않습니다.
 
 <details>
@@ -86,7 +102,7 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 bash build.sh
 ```
 
-결과물은 `build/ScreenTime-0.3.0.apk`입니다. 여러 SDK 버전이 있다면 `ANDROID_JAR`에 플랫폼의 android.jar 파일 경로를, `BT`에 Build Tools 디렉터리를 지정할 수 있습니다.
+결과물은 `build/ScreenTime-0.3.1.apk`입니다. 여러 SDK 버전이 있다면 `ANDROID_JAR`에 플랫폼의 android.jar 파일 경로를, `BT`에 Build Tools 디렉터리를 지정할 수 있습니다.
 
 이전 버전에서 업데이트할 수 있도록 패키지 ID는 `kr.smsm.sigak`으로 유지했습니다. 기본 빌드는 홈 디렉터리에 로컬 테스트 키를 만듭니다. 이 키는 배포용으로 사용하지 마세요. 직접 서명할 때는 `SCREENTIME_KEY`에 개인 키 저장소 경로를 지정하고 `SCREENTIME_STORE_PASS`를 안전하게 환경 변수로 전달합니다. 직접 만든 키로 서명한 APK는 공식 설치본을 덮어쓸 수 없습니다.
 
@@ -95,7 +111,7 @@ bash build.sh
 아래 명령으로 저장소에 포함된 APK의 체크섬을 확인할 수 있습니다.
 
 ```sh
-(cd downloads && sha256sum -c ScreenTime-0.3.0.apk.sha256)
+(cd downloads && sha256sum -c ScreenTime-0.3.1.apk.sha256)
 ```
 
 SMSM이 서명한 APK의 인증서 SHA-256 지문은 `2a095dd727196d6e0bd9b86a81ee248e4bd07c66ff5980564fc7ec33770c3dba`입니다.
@@ -109,9 +125,11 @@ SMSM이 서명한 APK의 인증서 SHA-256 지문은 `2a095dd727196d6e0bd9b86a81
 | [BrandTest](test/BrandTest.java) | 앱 표시명, 적응형 아이콘의 색상과 단색 아이콘의 표시 범위 |
 | [DisplayTest](test/DisplayTest.java) | 15초 자동 꺼짐과 30초 보호 설정에서 창의 화면 유지 플래그, 전원 분리, 앱 복귀, 구버전 설정 변환, 회전과 터치 |
 | [ArrivalTest](test/ArrivalTest.java) | 새 알림, 중복 알림, 삭제와 묶음 요약, 보호 모드 해제와 재진입 |
+| [MediaTest](test/MediaTest.java) | 시스템 미디어 알림과 재생 버튼 구별, 일반 메시지 및 시스템 경고 유지 |
+| [PatternTest](test/PatternTest.java) | 곡과 구간별 변화, 같은 위치 재현, 구간 경계의 연속성, 저음·고음과 강약, 무음 처리 |
 | [ClockTest](test/ClockTest.java) | 숫자 경계, 알림 스크롤, 플레이어 고정, 탐색과 패턴, 설정 보존 |
 
-스크린샷은 Android 17 Robolectric 네이티브 그래픽에서 앱을 2448 × 1848 및 1972 × 1248로 실행해 캡처했습니다. 고정 시각과 가상의 알림·곡 정보를 사용했습니다. 자동 테스트는 앱이 요청한 창 상태를 확인합니다. 실물 폴더블의 장시간 화면 유지와 접힘 전환, 배터리 소모, 잔상 및 개별 음악 앱 호환성은 기기별 확인이 필요합니다.
+v0.3.1은 자동 테스트 26개를 통과했습니다. 스크린샷은 Android 17 Robolectric 네이티브 그래픽에서 앱을 2448 × 1848 및 1972 × 1248로 실행해 캡처했습니다. 고정 시각과 가상의 알림·곡 정보를 사용했습니다. 패턴 비교 영상에는 같은 앱의 재생 막대를 네 가지 조건으로 렌더링했습니다. 자동 테스트는 앱이 요청한 창 상태를 확인합니다. 실물 폴더블의 장시간 화면 유지와 접힘 전환, 배터리 소모, 잔상, One UI 버전별 알림 형식, 오디오 출력과 개별 음악 앱 호환성은 기기별 확인이 필요합니다.
 
 </details>
 

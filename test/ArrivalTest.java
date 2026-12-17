@@ -3,6 +3,10 @@ package kr.smsm.sigak;
 import android.app.*;
 import android.content.*;
 import android.os.*;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.service.notification.StatusBarNotification;
 import org.junit.*;
 import org.junit.runner.RunWith;
@@ -140,5 +144,69 @@ public class ArrivalTest {
         o.delay=4;a.displayPolicy.reconcile();
         service.onNotificationPosted(add(10,"일정 알림",0,null));flush();waitFor(36000);
         assertFalse(a.face.protectedNow());
+    }
+    @Test public void systemPlayerNeverOccupiesSecondsOrWakesSaver()throws Exception{
+        a.face.setRunning(false); // Keep the test clock independent of continuous player frames.
+        waitFor(32000);assertTrue(a.face.protectedNow());
+        Song track=new Song("City Nights",181000,6200,SystemClock.elapsedRealtime(),1,0,
+                "Sample Artist","Album","001","demo.player");
+        a.live.applyTrack(track,SystemClock.elapsedRealtime());
+        StatusBarNotification card=MediaTest.note(MediaTest.UI,101,"sys","City Nights","Sample Artist");
+        Shadows.shadowOf(service).addActiveNotification(card);
+        service.onNotificationPosted(card);flush();
+        waitFor(500);flush();
+        assertTrue(a.face.protectedNow());
+        assertEquals(0,a.face.notices.destination,0);
+        assertEquals(1,a.face.music.destination,0);
+        assertEquals(track,a.face.song);
+        a.live.applyTrack(null,SystemClock.elapsedRealtime());
+        service.onNotificationPosted(card);flush();
+        assertTrue(a.face.protectedNow());assertEquals(0,a.face.notices.destination,0);
+        a.live.applyTrack(Song.sample(1,0,SystemClock.elapsedRealtime()),SystemClock.elapsedRealtime());
+        service.onNotificationPosted(card);flush();
+        assertTrue(a.face.protectedNow());assertEquals(0,a.face.notices.destination,0);
+        StatusBarNotification chat=add(3,"City Nights",0,Notification.CATEGORY_MESSAGE);
+        service.onNotificationPosted(chat);flush();
+        assertFalse(a.face.protectedNow());assertEquals(1,a.face.rail.rows.size());
+        assertEquals(chat.getKey(),a.face.rail.rows.get(0).n.id);
+        assertEquals(1,a.face.music.destination,0);
+    }
+    @Test public void lateMetadataRechecksVisibleSystemCard()throws Exception{
+        a.face.setRunning(false);
+        StatusBarNotification card=MediaTest.note(MediaTest.UI,102,"sys","Slow Tide","Sample Artist");
+        Shadows.shadowOf(service).addActiveNotification(card);service.onListenerConnected();flush();
+        assertEquals(1,a.face.notices.destination,0);
+        MediaSession testSession=new MediaSession(a,"Mock music");
+        MediaController ctl=new MediaController(a,testSession.getSessionToken());
+        Shadows.shadowOf(ctl).setPackageName("demo.player");
+        Shadows.shadowOf(ctl).setPlaybackState(new PlaybackState.Builder()
+                .setState(PlaybackState.STATE_PLAYING,6300,1).build());
+        Shadows.shadowOf(ctl).setMetadata(new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE,"Slow Tide")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST,"Sample Artist").build());
+        Shadows.shadowOf(a.live.manager).addController(ctl);
+        a.live.requestSessions();
+        flush();assertEquals(0,a.face.notices.destination,0);
+        assertEquals("Slow Tide",a.face.song.title);
+        assertEquals(1,a.face.music.destination,0);
+    }
+    @Test public void simultaneousChatIsNotDelayedByMetadataGracePeriod()throws Exception{
+        a.face.setRunning(false);
+        waitFor(32000);assertTrue(a.face.protectedNow());
+        StatusBarNotification card=MediaTest.note(MediaTest.UI,110,"sys","Slow Tide","Sample Artist");
+        Shadows.shadowOf(service).addActiveNotification(card);service.onNotificationPosted(card);flush();
+        assertTrue(a.face.protectedNow());
+        assertEquals(0,a.face.notices.destination,0);
+        StatusBarNotification chat=add(111,"읽을 메시지",0,Notification.CATEGORY_MESSAGE);
+        service.onNotificationPosted(chat);flush();
+        assertFalse(a.face.protectedNow());assertEquals(1,a.face.rail.rows.size());
+        a.live.applyTrack(Song.sample(1,0,SystemClock.elapsedRealtime()),SystemClock.elapsedRealtime());
+        flush();waitFor(500);flush();
+        assertEquals(1,a.face.rail.rows.size());
+        assertEquals(chat.getKey(),a.face.rail.rows.get(0).n.id);
+        StatusBarNotification power=MediaTest.note(MediaTest.UI,112,"ALERTS","배터리 부족","15%");
+        Shadows.shadowOf(service).addActiveNotification(power);service.onNotificationPosted(power);
+        waitFor(500);flush();
+        assertEquals(2,a.face.rail.rows.size());
     }
 }

@@ -11,7 +11,7 @@ public final class NoticeService extends NotificationListenerService {
     private void signal(){Live l=display.get();if(l!=null)l.scheduleList();}
     @Override public void onListenerConnected(){connected=this;signal();}
     @Override public void onNotificationPosted(StatusBarNotification posted){
-        Live l=display.get();if(l!=null)l.onPost(posted.getKey());
+        Live l=display.get();if(l!=null)l.onPost(posted);
     }
     @Override public void onNotificationRemoved(StatusBarNotification removed){
         Live l=display.get();if(l!=null)l.onRemove(removed.getKey());

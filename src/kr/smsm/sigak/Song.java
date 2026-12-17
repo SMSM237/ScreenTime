@@ -1,16 +1,28 @@
 package kr.smsm.sigak;
 
 import android.media.session.PlaybackState;
+import java.util.Objects;
 
 final class Song {
-    final String title;
+    final String title,artist,source;
     final long duration,position,at,actions;
     final float speed;
     final int seed;
     Song(String name,long length,long pos,long anchor,float rate,long allowed) {
+        this(name,length,pos,anchor,rate,allowed,"","","","");
+    }
+    Song(String name,long length,long pos,long anchor,float rate,long allowed,
+         String artist,String album,String mediaId,String source) {
+        this.artist=artist;this.source=source;
         title=name; duration=Math.max(0,length);position=Math.max(0,pos);
         at=anchor;speed=rate;actions=allowed;
-        seed=name.hashCode()^(int)(length/1000);
+        // Never include the clock or callback timestamp. Seeking back to a section
+        // should reconstruct the same pattern when live data isn't available.
+        seed=Objects.hash(title,artist,album,mediaId,duration/1000);
+    }
+    boolean sameTrack(Song other){
+        return other!=null && seed==other.seed && title.equals(other.title)
+                && artist.equals(other.artist) && source.equals(other.source);
     }
     long playhead(long time) {
         long t=position+(long)(Math.max(0,time-at)*speed);

@@ -10,30 +10,20 @@ final class Rhythm {
     final Path line=new Path();
     final float[] values=new float[60];
     static final int COUNT=59;
-    private static double s(double x){return Math.sin(x);}
+    private final TrackPattern profile=new TrackPattern(COUNT);
+    private final float[] motion=new float[COUNT];
     void draw(Canvas c,float x,float y,float w,float height,int style,float progress,
               int accent,double seconds,int seed,float[] spectrum,boolean miniature) {
         int n=miniature?15:COUNT;
         float dx=w/n, mid=x+progress*w;
         float stroke=miniature?Math.max(1.7f,dx*.50f):3.7f;
         if(style!=3) {
-            int id=seed&0x7fffffff;
-            double beat=seconds*(80+(id%64))/60d, phase=(id%197)*.124;
-            double pulse=Math.pow(.5+.5*Math.cos(beat*6.28318),4);
-            for(int i=0;i<n;i++){
-                float a=(float)i/(n-1);
-                float amp;
-                if(spectrum!=null && !miniature) {
-                    float at=a*(spectrum.length-1);
-                    int idx=(int)at;
-                    amp=.085f+.90f*(spectrum[idx]+(spectrum[Math.min(idx+1,spectrum.length-1)]-spectrum[idx])*(at-idx));
-                } else {
-                    double v=.52+.20*s(a*(20+id%10)-beat*2.1+phase)
-                              +.17*s(a*46+beat*3.5)+.11*s(a*77-beat*4.9+phase);
-                    amp=(float)(.08+Math.max(0,v)*(.58+pulse*.36)
-                            *(.7+.3*s(a*17+beat*.85+phase))+.16*Math.abs(s(phase+beat*2.0+i*11.9)));
-                }
-                values[i]=Math.min(1,amp)*height*.5f;
+            if(spectrum!=null && spectrum.length>0 && !miniature)
+                TrackPattern.live(spectrum,n,values,motion);
+            else profile.sample(seed,seconds,n,values,motion);
+            for(int i=0;i<n;i++) {
+                values[i]*=height*.5f;
+                motion[i]*=height*.5f-stroke*.5f;
             }
         }
         p.setStrokeCap(Paint.Cap.ROUND);
@@ -41,13 +31,10 @@ final class Rhythm {
         p.setStrokeWidth(stroke);
         if(style==1){
             line.rewind(); line.moveTo(x,y);
-            double phi=seconds*(4+Math.abs(seed%5)*.45);
             for(int i=0;i<n;i++){
-                float a=i/(float)(n-1);
-                float val=values[i]*(float) s(a*(miniature?11:37)+phi);
                 float px=x+(i+.5f)*dx;
-                line.quadTo(px,y+val,px+dx*.5f,y+(i==n-1?0:
-                    (val+values[i+1]*(float)s((a+1f/(n-1))*(miniature?11:37)+phi))*.5f));
+                line.quadTo(px,y+motion[i],px+dx*.5f,
+                        y+(i==n-1?0:(motion[i]+motion[i+1])*.5f));
             }
         }
         if(style==1||style==3){
@@ -70,8 +57,7 @@ final class Rhythm {
                     c.drawLine(px,y-r,px,y+r,p);
                 }else{
                     p.setStyle(Paint.Style.FILL);
-                    float j= (float) s(i*.68+seconds*4.2);
-                    c.drawCircle(px,y+j*values[i],dx*(.255f+.11f*(values[i]*2/height)),p);
+                    c.drawCircle(px,y+motion[i],dx*(.255f+.11f*(values[i]*2/height)),p);
                 }
             }
         }

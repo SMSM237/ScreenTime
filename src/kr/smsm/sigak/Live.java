@@ -21,11 +21,14 @@ final class Live implements Face.PlayActions {
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     final Spectrum spectrum;
     MediaController playing;
+    // Some devices keep their player card visible on pause or during a skip.
+    private Song lastTrack,previousTrack;
     boolean started;
     int epoch;
     // Only live callbacks can mark a row as newly posted. Initial loading,
     // reconnects, age changes and removal callbacks are snapshot updates.
     private final Set<String> posted=new HashSet<>();
+    private final Map<String,Long> pendingSystem=new HashMap<>();
     private final Map<String,Notice> previous=new HashMap<>();
     final MediaSessionManager.OnActiveSessionsChangedListener sessions=this::watch;
     final Runnable reload=this::refreshNotices;
@@ -60,25 +63,35 @@ final class Live implements Face.PlayActions {
         if(!started)return;
         if(NoticeService.display.get()==this)NoticeService.display.clear();
         started=false;epoch++;
-        posted.clear();previous.clear();
+        posted.clear();previous.clear();pendingSystem.clear();
         main.removeCallbacksAndMessages(null);
         if(manager!=null)try{manager.removeOnActiveSessionsChangedListener(sessions);}catch(RuntimeException ignored){}
-        clearControllers();playing=null;spectrum.stop();
+        clearControllers();playing=null;lastTrack=previousTrack=null;spectrum.stop();
     }
     void dispose(){
         stop();worker.shutdownNow();spectrum.stop();
     }
-    void onPost(String key){
+    void onPost(StatusBarNotification row){
         if(!started)return;
+        String key=row.getKey();
+        // A System UI card can precede its session. Give only new, untyped
+        // system rows a short grace period before waking the clock.
+        if(PlaybackNotice.fromSystemUi(row)&&!previous.containsKey(key)
+                &&row.getNotification().category==null&&!row.isOngoing())
+            pendingSystem.putIfAbsent(key,SystemClock.uptimeMillis()+450);
         posted.add(key);
         scheduleList();
     }
     void onRemove(String key){
         if(!started)return;
-        posted.remove(key);previous.remove(key);
+        posted.remove(key);previous.remove(key);pendingSystem.remove(key);
         scheduleList();
     }
     private void present(List<Notice> visible) {
+        long now=SystemClock.uptimeMillis();
+        pendingSystem.values().removeIf(until->until<=now);
+        if(!pendingSystem.isEmpty()&&!visible.isEmpty())
+            visible.removeIf(row->pendingSystem.containsKey(row.id));
         boolean arrived=false;
         for(Notice row:visible) {
             if(posted.contains(row.id)&&row.changedFrom(previous.get(row.id))){
@@ -87,7 +100,7 @@ final class Live implements Face.PlayActions {
         }
         previous.clear();
         for(Notice row:visible)previous.put(row.id,row);
-        posted.clear();
+        posted.retainAll(pendingSystem.keySet());
         if(arrived)screen.displayPolicy.newNotice();
         face.setList(visible,SystemClock.elapsedRealtime(),true);
     }
@@ -101,7 +114,8 @@ final class Live implements Face.PlayActions {
         NoticeService service=NoticeService.connected;
         if(!started)return;
         int token=++epoch;
-        if(service==null){present(Collections.emptyList());return;}
+        if(service==null){pendingSystem.clear();present(Collections.emptyList());return;}
+        final Song current=lastTrack,prior=previousTrack;
         worker.execute(()->{
             List<Notice> visible=new ArrayList<>();
             try{
@@ -110,7 +124,7 @@ final class Live implements Face.PlayActions {
                     Arrays.sort(all,(a,b)->Long.compare(b.getPostTime(),a.getPostTime()));
                     for(StatusBarNotification row:all){
                         try{
-                            Notice n=extract(row);
+                            Notice n=extract(row,current,prior);
                             if(n!=null)visible.add(n);
                         } catch(RuntimeException badEntry){ /* One malformed extras bundle must not hide other apps. */ }
                     }
@@ -120,17 +134,20 @@ final class Live implements Face.PlayActions {
                 if(started&&epoch==token&&face.demo<0) {
                     present(visible);
                     main.removeCallbacks(reload);
-                    if(!visible.isEmpty())main.postDelayed(reload,60000);
+                    if(!pendingSystem.isEmpty())main.postAtTime(reload,Collections.min(pendingSystem.values()));
+                    else if(!visible.isEmpty())main.postDelayed(reload,60000);
                 }
             });
         });
     }
     private static String clean(CharSequence v){return v==null?"":v.toString().trim();}
     Notice extract(StatusBarNotification row){
+        return extract(row,lastTrack,previousTrack);
+    }
+    private Notice extract(StatusBarNotification row,Song current,Song prior){
         Notification n=row.getNotification();
         if(row.isOngoing()||(n.flags&Notification.FLAG_GROUP_SUMMARY)!=0||
-            n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)||
-            Notification.CATEGORY_TRANSPORT.equals(n.category))return null;
+            PlaybackNotice.isPlayer(row,current,prior))return null;
         String app=row.getPackageName();
         PackageManager pm=screen.getPackageManager();Drawable icon=null;
         try{
@@ -207,10 +224,25 @@ final class Live implements Face.PlayActions {
                 if(title.isEmpty())continue;
                 long duration=data.getLong(MediaMetadata.METADATA_KEY_DURATION);
                 long anchor=state.getLastPositionUpdateTime();
+                String artist=clean(data.getText(MediaMetadata.METADATA_KEY_ARTIST));
+                if(artist.isEmpty())artist=clean(data.getText(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE));
                 next=new Song(title.replace('\n',' '),duration,state.getPosition(),
-                        anchor>0?anchor:now,state.getPlaybackSpeed(),state.getActions());
+                        anchor>0?anchor:now,state.getPlaybackSpeed(),state.getActions(),
+                        artist,clean(data.getText(MediaMetadata.METADATA_KEY_ALBUM)),
+                        clean(data.getText(MediaMetadata.METADATA_KEY_MEDIA_ID)),clean(ctl.getPackageName()));
                 playing=ctl;break;
             }catch(RuntimeException ignored){}
+        }
+        applyTrack(next,now);
+    }
+    void applyTrack(Song next,long now){
+        if(next!=null&&!next.sameTrack(lastTrack)){
+            spectrum.reset();
+            previousTrack=lastTrack;lastTrack=next;
+            // Re-evaluate cards that arrived before the MediaSession metadata.
+            scheduleList();
+        }else if(next!=null&&face.song!=null&&Math.abs(next.playhead(now)-face.song.playhead(now))>1200){
+            spectrum.reset();
         }
         face.setSong(next,now,true);
         updateSpectrum();
@@ -230,6 +262,6 @@ final class Live implements Face.PlayActions {
     }
     @Override public void seek(long position){
         if(playing!=null&&face.song!=null&&face.song.can(PlaybackState.ACTION_SEEK_TO))
-            try{playing.getTransportControls().seekTo(position);}catch(RuntimeException ignored){scheduleTrack();}
+            try{playing.getTransportControls().seekTo(position);spectrum.reset();}catch(RuntimeException ignored){scheduleTrack();}
     }
 }

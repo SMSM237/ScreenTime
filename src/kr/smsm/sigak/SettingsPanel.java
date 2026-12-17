@@ -232,7 +232,7 @@ final class SettingsPanel extends FrameLayout {
         click(access,v->host.accessSettings());add(connect,access,76);
         gap(connect,32);
         add(connect,label("실제 소리에 반응",29,TEXT,600,LEFT),48);
-        paragraph("기기 출력 분석에 마이크 권한이 필요합니다.\n소리는 저장하지 않습니다.");
+        paragraph("저음·고음과 강약에 맞춰 움직입니다.\n마이크 권한 필요 · 소리 저장 안 함");
         audio=label("",26,TEXT,600,CENTER);
         click(audio,v->host.toggleAudio());add(connect,audio,76);
     }
@@ -264,7 +264,8 @@ final class SettingsPanel extends FrameLayout {
             boolean enabled=host.hasAccess();
             access.setText(enabled?"연결됨  ·  접근 설정 열기":"알림 접근 허용하기");
             access.setTextColor(prefs.accent());
-            audio.setText(prefs.react?"켜짐  ·  터치하여 끄기":"꺼짐  ·  터치하여 켜기");
+            audio.setText(prefs.react?"켜짐  ·  실시간 소리 분석":"꺼짐  ·  곡과 구간별 패턴");
+            audio.setContentDescription(prefs.react?"실제 소리에 반응 끄기":"실제 소리에 반응 켜기");
             audio.setBackground(shape(prefs.react?Face.alpha(prefs.accent(),.13f):SOFT,0,17));
             audio.setTextColor(prefs.react?prefs.accent():TEXT);
         }
