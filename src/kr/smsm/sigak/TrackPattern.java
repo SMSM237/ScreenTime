@@ -22,36 +22,49 @@ final class TrackPattern {
         return mix(unit(seed,i),unit(seed,i+1),Rail.smooth((float)(x-i)));
     }
 
-    // A new envelope, pulse subdivision and spacing for each 16-beat phrase.
+    private static float hill(float x,float center,float radius) {
+        return Rail.smooth(1-Math.abs(x-center)/radius);
+    }
+    private static float pulse(double phase) {
+        return (float)(.5+.5*Math.cos(TAU*phase));
+    }
+
+    // Visit each of eight distinct silhouettes once per group. An odd stride
+    // alternates the two families even when a new group changes direction.
     private static void phrase(int seed,int index,double beat,int count,float[] level,float[] motion) {
-        int key=seed ^ (index*0x632be5ab);
-        int shape=(int)(unit(key,3)*5);
-        float focus=.13f+.74f*unit(key,7);
-        float density=3+9*unit(key,11);
-        float power=.45f+.54f*unit(key,13);
-        float rate=unit(key,17)<.38f?2:1;
-        double step=beat*rate;
-        float attack=(float)(.5+.5*Math.cos(TAU*step));
-        float hit=attack*attack*(.32f+.68f*noise(key+183,step));
-        float intensity=power*(.51f+.32f*noise(key+29,beat*.53)+.36f*hit);
-        float width=2.0f+unit(key,21)*4;
-        double travel=beat*(.41+unit(key,31)*.51);
-        double cycles=(count<20?1.35:2.7)+unit(key,37)*(count<20?1.2:4.1);
+        int group=seed^(index/8)*0x6a09e667;
+        int stride=1+2*(int)(unit(group,24)*4);
+        int shape=(((int)(unit(group,5)*4)*2+(seed&1))+index*stride)&7;
+        int key=seed^(index*0x632be5ab);
+        float travel=(float)Math.sin(TAU*(beat*.12+unit(key,11)));
+        float focus=.5f+.115f*travel;
+        float width=.25f+.14f*unit(key,7);
+        float hit=pulse(beat+unit(key,1));
+        float strength=(.65f+.16f*hit*hit+.23f*noise(key,beat*.69))*(.81f+.21f*unit(key,44));
+        float spacing=unit(key,17)*3+5;
+        double cycles=(shape%2==0?1.8:4.8)+unit(key,31)*(shape%2==0?1.7:3.7);
+        if(count<20)cycles*=.44;
+        double phase=beat*(.22+.23*unit(key,21))*((shape&2)==0?-1:1);
         for(int i=0;i<count;i++){
             float t=i/(float)(count-1);
-            float grain=noise(key+41,t*density+travel);
             float envelope;
             switch(shape){
-                case 0: envelope=1f-.88f*t; break;
-                case 1: envelope=.13f+.87f*t; break;
-                case 2: envelope=1-Math.min(.92f,Math.abs(t-focus)*width);break;
-                case 3: envelope=.14f+.86f*Math.abs(2*t-1);break;
-                default: envelope=noise(key+51,t*4.2+beat*.15);
+                case 0: envelope=hill(t,focus,width+.08f);break;
+                case 1: envelope=hill(t,.14f+.06f*travel,width*.72f)
+                        +hill(t,.86f-.06f*travel,width*.72f);break;
+                case 2: envelope=1-Rail.smooth((t-.08f-.09f*travel)*1.7f);break;
+                case 3: envelope=Rail.smooth((t-.29f-.09f*travel)*1.85f);break;
+                case 4: envelope=.08f+.92f*pulse(t*(2.2+unit(key,9)*1.3)+phase*.38);break;
+                case 5: envelope=pulse(t*spacing+phase*.6);envelope*=envelope;break;
+                case 6: envelope=1-hill(t,focus,width+.06f);break;
+                default: envelope=hill(t,.37f+.07f*travel,.20f)
+                        +hill(t,.63f+.07f*travel,.20f);
             }
-            float accent=noise(key+59+i*983,step*1.5);
-            float value=(.19f+.83f*envelope)*(.36f+.7f*grain)+.18f*accent;
-            level[i]=Rail.clamp(.038f+value*intensity*(.8f+.42f*accent));
-            motion[i]=level[i]*(float)Math.sin(TAU*(cycles*t-travel*.59+grain*.18));
+            float roughness=noise(key+41,t*spacing*2+phase*2.2);
+            float detail=noise(key+59+i*983,beat*1.6);
+            float scale=.60f+.43f*roughness+.31f*detail;
+            level[i]=Rail.clamp(.018f+.055f*detail+envelope*strength*scale);
+            motion[i]=level[i]*(float)Math.sin(TAU*(cycles*t+phase+roughness*.06));
         }
     }
 
@@ -62,12 +75,14 @@ final class TrackPattern {
     }
 
     void sample(int seed,double seconds,int n,float[] level,float[] motion) {
-        double beat=Math.max(0,seconds)*(72+unit(seed,0)*82)/60;
-        int index=(int)Math.floor(beat/16);
+        double t=Math.max(0,seconds);
+        double beat=t*(78+unit(seed,0)*68)/60;
+        double section=t/(5.2+unit(seed,1)*1.6);
+        int index=(int)Math.floor(section);
         phrase(seed,index,beat,n,level,motion);
-        double phase=beat-16d*index;
-        if(phase<=14)return;
-        float k=Rail.smooth((float)((phase-14)*.5));
+        double phase=section-index;
+        if(phase<=.86)return;
+        float k=Rail.smooth((float)((phase-.86)/.14));
         phrase(seed,index+1,beat,n,nextLevel,nextMotion);
         for(int i=0;i<n;i++){
             level[i]=mix(level[i],nextLevel[i],k);
@@ -78,16 +93,25 @@ final class TrackPattern {
     // Real mode uses measured bands for both the height and the wave shape.
     // Silence contracts the drawing to the base line. No automatic beat is mixed in.
     static void live(float[] bands,int n,float[] level,float[] motion) {
+        // Pitch distribution changes the width of the wave. All inputs come
+        // from measured levels, including its phase. Silence stays flat.
+        float power=0,weighted=0;
+        for(int i=0;i<bands.length;i++){
+            float v=bands[i]*bands[i];
+            power+=v;
+            weighted+=i*v;
+        }
+        float center=weighted/(Math.max(.001f,power)*(bands.length-1));
+        float rms=(float)Math.sqrt(power/bands.length);
+        float cycles=2.2f+4.6f*center+1.4f*rms;
         for(int i=0;i<n;i++){
             float at=(bands.length-1)*i/(float)(n-1);
             int lo=(int)at,hi=Math.min(lo+1,bands.length-1);
             float k=Rail.smooth(at-lo);
             float a=Rail.clamp(mix(bands[lo],bands[hi],k));
             level[i]=a;
-            // Alternating lobes, shaped only by the spectrum. High and low
-            // frequencies occupy opposite ends of the scrubber.
-            motion[i]=mix((lo&1)==0?bands[lo]:-bands[lo],
-                          (hi&1)==0?bands[hi]:-bands[hi],k);
+            float phase=(i/(float)(n-1)-.5f)*cycles+.73f*rms+.32f*center;
+            motion[i]=a*(float)Math.sin(TAU*phase);
         }
     }
 }

@@ -22,7 +22,8 @@ final class Face extends View {
     float scroll,limit;
     boolean seeking;
     long pendingSeek;
-    final Fade notices=new Fade(), music=new Fade(), pressure=new Fade();
+    static final long PAUSE_HOLD=30000L;
+    final Fade notices=new Fade(), music=new Fade(), pressure=new Fade(), collapse=new Fade();
     float[] sound;
     long noticeStart,trackStart;
     Song song;
@@ -73,7 +74,7 @@ final class Face extends View {
             if(d==destination&&duration!=0)return;
             start=get(now);began=now;len=duration;destination=d;
         }
-        boolean running(long now){return now<began+len;}
+        boolean running(long now){return now>=began&&now<began+len;}
     }
     interface PlayActions{
         void transport(int id);
@@ -104,7 +105,10 @@ final class Face extends View {
                     int index=contact-4;
                     if(demo>=0) {
                         if(index==0){
-                            demo&=1;setSong(null,SystemClock.elapsedRealtime(),true);
+                            long now=SystemClock.elapsedRealtime();
+                            long pos=song.playhead(now);
+                            setSong(song.paused()?Song.sample(trackIndex,pos,now):
+                                    new Song(song,pos,now,song.actions),now,true);
                         }else{
                             trackIndex=Math.floorMod(trackIndex+index,Song.TITLES.length);
                             long now=SystemClock.elapsedRealtime();
@@ -128,8 +132,10 @@ final class Face extends View {
         if(a==MotionEvent.ACTION_DOWN){
             fling.forceFinished(true);insertOffset=0;contact=0;
             if(x>=Rail.X-26){
-                if(music.destination==1 && song!=null && y>=height-246){
-                    if(y>height-108) {
+                if(music.destination==1 && song!=null && y>=height-246+rail.folded*Rail.RECLAIM){
+                    if(rail.folded>.5f) {
+                        contact=4;pressure.to(true,now,80);
+                    }else if(y>height-108) {
                         contact=x<Rail.X+Rail.W*.34f?3:x>Rail.X+Rail.W*.66f?5:4;
                         if(contact==4)pressure.to(true,now,80);
                     }else if(y>height-180 && song.duration>0 && song.can(PlaybackState.ACTION_SEEK_TO)){
@@ -143,7 +149,8 @@ final class Face extends View {
             if(a==MotionEvent.ACTION_UP||a==MotionEvent.ACTION_CANCEL){
                 seeking=false;
                 if(a==MotionEvent.ACTION_UP){
-                    if(demo>=0)setSong(Song.sample(trackIndex,pendingSeek,now),now,false);
+                    if(demo>=0)setSong(song.paused()?new Song(song,pendingSeek,song.pausedSince,song.actions)
+                            :Song.sample(trackIndex,pendingSeek,now),now,false);
                     else if(actions!=null)actions.seek(pendingSeek);
                 }
             }
@@ -191,6 +198,13 @@ final class Face extends View {
             song=next;
         }else if(!animate){song=null;}
         if(next==null)seeking=false;
+        if(next!=null&&next.paused()){
+            sound=null;
+            if(collapse.destination==0){
+                collapse.to(true,now,360);
+                collapse.began=next.pausedSince+PAUSE_HOLD;
+            }
+        }else if(next!=null||!animate)collapse.to(false,now,animate?330:0);
         music.to(next!=null,now,animate?470:0);
         invalidate();
     }
@@ -232,7 +246,7 @@ final class Face extends View {
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);
         long now=SystemClock.elapsedRealtime(),wall=System.currentTimeMillis();
-        if(demo>=0&&song!=null&&music.destination==1&&song.playhead(now)>=song.duration){
+        if(demo>=0&&song!=null&&!song.paused()&&music.destination==1&&song.playhead(now)>=song.duration){
             trackIndex=(trackIndex+1)%Song.TITLES.length;
             setSong(Song.sample(trackIndex,0,now),now,false);
         }
@@ -271,6 +285,12 @@ final class Face extends View {
         float n=notices.get(now),m=music.get(now),busy=1-(1-n)*(1-m);
         animated=music.running(now)||notices.running(now)||pressure.running(now)||sleeper.running(now);
         rail.moving=false;rail.resting=protectedNow();rail.nextMarquee=Integer.MAX_VALUE;
+        rail.folded=collapse.get(now);
+        if(song!=null){
+            animated|=collapse.running(now);
+            if(now<collapse.began)rail.nextMarquee=(int)(collapse.began-now);
+        }
+        float reclaimed=Rail.RECLAIM*rail.folded;
         int white=Rail.WHITE;
         float k=quiet?1:Rail.smooth((wall%1000)/225f);
         final float L=38,g=23,gutter=108,w0=(WIDTH-L*2-g*3-gutter*2)/6;
@@ -281,13 +301,13 @@ final class Face extends View {
         if(n<.62f){
             float a=1-Rail.smooth(n/.62f);
             float sx=(leftEnd+gutter)*(1-m)+(Rail.X+9)*m;
-            float sw=(1186-sx-g)*.5f, sh=height-265*Rail.smooth(m/.84f);
+            float sw=(1186-sx-g)*.5f, sh=height-(265-reclaimed)*Rail.smooth(m/.84f);
             for(int i=0;i<2;i++){
                 if(a==1)number(c,i+4,sx+i*(sw+g),sw,sh,white,k);
                 else digits.draw(c,dial[i+4],sx+i*(sw+g),0,sw,sh,alpha(white,a));
             }
         }
-        float listHeight=height-250*Rail.smooth(m/.82f);
+        float listHeight=height-(250-reclaimed)*Rail.smooth(m/.82f);
         limit=Math.max(0,rail.bottom-listHeight);
         scroll=Math.max(0,Math.min(limit,scroll));
         if(n>.37f) {
@@ -310,7 +330,7 @@ final class Face extends View {
             c.restore();
             // Live input requests a frame per measurement. Synthetic motion
             // still uses the display clock, and static progress updates on ticks.
-            animated|=(!rail.resting&&options.style!=3&&sound==null)||seeking;
+            animated|=(!rail.resting&&!song.paused()&&options.style!=3&&sound==null)||seeking;
         }else if(m==0&&music.destination==0) song=null;
         animated|=rail.moving;
         c.restore();

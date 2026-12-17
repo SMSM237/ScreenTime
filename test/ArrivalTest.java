@@ -209,4 +209,19 @@ public class ArrivalTest {
         waitFor(500);flush();
         assertEquals(2,a.face.rail.rows.size());
     }
+
+    @Test public void oneUiCardCannotHideSecondsOrResetProtection()throws Exception{
+        a.face.setRunning(false);
+        StatusBarNotification card=MediaTest.note(MediaTest.UI,321,"ongoing_activity","시스템 UI","MediaOngoingActivity");
+        Shadows.shadowOf(service).addActiveNotification(card);
+        service.onListenerConnected();flush();
+        assertEquals(0,a.face.notices.destination,0);
+        waitFor(32000);assertTrue(a.face.protectedNow());
+        service.onNotificationPosted(card);flush();waitFor(600);flush();
+        assertEquals(0,a.face.rail.rows.size());
+        assertTrue(a.face.protectedNow());
+        service.onNotificationPosted(add(322,"진짜 알림",0,Notification.CATEGORY_MESSAGE));flush();
+        assertEquals(1,a.face.rail.rows.size());
+        assertFalse(a.face.protectedNow());
+    }
 }

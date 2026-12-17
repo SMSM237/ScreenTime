@@ -11,7 +11,7 @@ import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Foreground-only subscription. Playback control is confined to the playing session. */
+/** Foreground-only subscription. Resume only a session that this clock saw playing. */
 final class Live implements Face.PlayActions {
     final ClockActivity screen;
     final Face face;
@@ -20,7 +20,9 @@ final class Live implements Face.PlayActions {
     final Map<MediaController,MediaController.Callback> observing=new LinkedHashMap<>();
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     final Spectrum spectrum;
-    MediaController playing;
+    MediaController selected;
+    private MediaSession.Token recent;
+    private long pauseStarted=-1;
     // Some devices keep their player card visible on pause or during a skip.
     private Song lastTrack,previousTrack;
     boolean started;
@@ -66,7 +68,7 @@ final class Live implements Face.PlayActions {
         posted.clear();previous.clear();pendingSystem.clear();
         main.removeCallbacksAndMessages(null);
         if(manager!=null)try{manager.removeOnActiveSessionsChangedListener(sessions);}catch(RuntimeException ignored){}
-        clearControllers();playing=null;lastTrack=previousTrack=null;spectrum.stop();
+        clearControllers();selected=null;lastTrack=previousTrack=null;spectrum.stop();
     }
     void dispose(){
         stop();worker.shutdownNow();spectrum.stop();
@@ -200,7 +202,13 @@ final class Live implements Face.PlayActions {
             MediaController.Callback cb=new MediaController.Callback(){
                 @Override public void onMetadataChanged(MediaMetadata meta){scheduleTrack();}
                 @Override public void onPlaybackStateChanged(PlaybackState state){scheduleTrack();}
-                @Override public void onSessionDestroyed(){main.post(retry);}
+                @Override public void onSessionDestroyed(){
+                    main.post(()->{
+                        if(!started || observing.get(ctl)!=this)return;
+                        observing.remove(ctl);
+                        showTrack();
+                    });
+                }
             };
             try{ctl.registerCallback(cb,main);observing.put(ctl,cb);}catch(RuntimeException ignored){}
         }
@@ -210,29 +218,50 @@ final class Live implements Face.PlayActions {
         if(!started)return;
         main.removeCallbacks(choose);main.postDelayed(choose,45);
     }
+    private Song describe(MediaController ctl,PlaybackState state,long now){
+        MediaMetadata data=ctl.getMetadata();
+        if(data==null)return null;
+        String title=clean(data.getText(MediaMetadata.METADATA_KEY_TITLE));
+        if(title.isEmpty())title=clean(data.getText(MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
+        if(title.isEmpty())return null;
+        long anchor=state.getLastPositionUpdateTime();
+        String artist=clean(data.getText(MediaMetadata.METADATA_KEY_ARTIST));
+        if(artist.isEmpty())artist=clean(data.getText(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE));
+        return new Song(title.replace('\n',' '),data.getLong(MediaMetadata.METADATA_KEY_DURATION),
+                state.getPosition(),anchor>0?anchor:now,state.getPlaybackSpeed(),state.getActions(),
+                artist,clean(data.getText(MediaMetadata.METADATA_KEY_ALBUM)),
+                clean(data.getText(MediaMetadata.METADATA_KEY_MEDIA_ID)),clean(ctl.getPackageName()));
+    }
     void showTrack(){
         if(!started||face.demo>=0)return;
-        Song next=null;playing=null;
+        Song next=null;
+        MediaController candidate=null;
         long now=SystemClock.elapsedRealtime();
         for(MediaController ctl:observing.keySet()) {
             try{
                 PlaybackState state=ctl.getPlaybackState();
-                if(state==null||state.getState()!=PlaybackState.STATE_PLAYING)continue;
-                MediaMetadata data=ctl.getMetadata();
-                String title=data==null?"":clean(data.getText(MediaMetadata.METADATA_KEY_TITLE));
-                if(title.isEmpty()&&data!=null)title=clean(data.getText(MediaMetadata.METADATA_KEY_DISPLAY_TITLE));
-                if(title.isEmpty())continue;
-                long duration=data.getLong(MediaMetadata.METADATA_KEY_DURATION);
-                long anchor=state.getLastPositionUpdateTime();
-                String artist=clean(data.getText(MediaMetadata.METADATA_KEY_ARTIST));
-                if(artist.isEmpty())artist=clean(data.getText(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE));
-                next=new Song(title.replace('\n',' '),duration,state.getPosition(),
-                        anchor>0?anchor:now,state.getPlaybackSpeed(),state.getActions(),
-                        artist,clean(data.getText(MediaMetadata.METADATA_KEY_ALBUM)),
-                        clean(data.getText(MediaMetadata.METADATA_KEY_MEDIA_ID)),clean(ctl.getPackageName()));
-                playing=ctl;break;
-            }catch(RuntimeException ignored){}
+                if(state==null)continue;
+                if(state.getState()==PlaybackState.STATE_PLAYING){
+                    Song playing=describe(ctl,state,now);
+                    if(playing==null)continue;
+                    next=playing;candidate=ctl;
+                    break; // A playing session always wins over the paused candidate.
+                }
+                if(state.getState()!=PlaybackState.STATE_PAUSED || recent==null
+                        || !recent.equals(ctl.getSessionToken()))continue;
+                Song info=describe(ctl,state,now);
+                Song known=face.song!=null?face.song:lastTrack;
+                if(info==null)info=known;
+                if(info==null)continue;
+                long pos=state.getPosition();
+                if(pos<0)pos=info.sameTrack(known)?known.playhead(now):0;
+                next=new Song(info,pos,pauseStarted>=0?pauseStarted:now,state.getActions());
+                candidate=ctl;
+            }catch(RuntimeException unavailable){ /* A session can die between callbacks. */ }
         }
+        selected=candidate;
+        recent=selected==null?null:selected.getSessionToken();
+        pauseStarted=next==null?-1:next.pausedSince;
         applyTrack(next,now);
     }
     void applyTrack(Song next,long now){
@@ -248,20 +277,23 @@ final class Live implements Face.PlayActions {
         updateSpectrum();
     }
     void updateSpectrum(){
-        if(started&&playing!=null&&!face.protectedNow()&&screen.prefs.react&&screen.prefs.style!=3&&screen.audioAllowed())spectrum.start();
+        if(started&&selected!=null&&face.song!=null&&!face.song.paused()&&!face.protectedNow()&&screen.prefs.react&&screen.prefs.style!=3&&screen.audioAllowed())spectrum.start();
         else spectrum.stop();
     }
     @Override public void transport(int index){
-        if(playing==null||face.song==null)return;
+        if(selected==null||face.song==null)return;
         try{
-            MediaController.TransportControls controls=playing.getTransportControls();
+            MediaController.TransportControls controls=selected.getTransportControls();
             if(index<0&&face.song.can(PlaybackState.ACTION_SKIP_TO_PREVIOUS))controls.skipToPrevious();
-            if(index==0)controls.pause();
+            if(index==0){
+                if(face.song.paused())controls.play();
+                else controls.pause();
+            }
             if(index>0&&face.song.can(PlaybackState.ACTION_SKIP_TO_NEXT))controls.skipToNext();
         }catch(RuntimeException ignored){scheduleTrack();}
     }
     @Override public void seek(long position){
-        if(playing!=null&&face.song!=null&&face.song.can(PlaybackState.ACTION_SEEK_TO))
-            try{playing.getTransportControls().seekTo(position);spectrum.reset();}catch(RuntimeException ignored){scheduleTrack();}
+        if(selected!=null&&face.song!=null&&face.song.can(PlaybackState.ACTION_SEEK_TO))
+            try{selected.getTransportControls().seekTo(position);spectrum.reset();}catch(RuntimeException ignored){scheduleTrack();}
     }
 }

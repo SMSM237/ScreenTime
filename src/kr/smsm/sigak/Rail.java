@@ -160,29 +160,44 @@ final class Rail {
         path.close();c.drawPath(path,p);c.drawRoundRect(11,-18,18,18,3.5f,3.5f,p);
         c.restore();
     }
+    static final float RECLAIM=140;
+    float folded;
     private long secondsShown=-1;
     String elapsed="";
     void player(Canvas c,Song track,float h,long time,long pos,float ticker,Options prefs,float[] energy,
                 float push) {
         final int accent=prefs.accent();
         float center=X+W/2;
-        fill(0xff34383c);c.drawRect(X,h-246,X+W,h-244,p);
-        marquee(c,track.title,X,h-201,W,35,medium,ticker,57);
-        long whole=pos/1000;
-        if(whole!=secondsShown) {
-            secondsShown=whole;elapsed=whole/60+":"+(whole%60<10?"0":"")+(whole%60);
+        float top=h-246+folded*RECLAIM;
+        fill(0xff34383c);c.drawRect(X,top,X+W,top+2,p);
+        float titleY=top+45+folded*9;
+        marquee(c,track.title,X,titleY,W-99*folded,35-4*folded,medium,ticker,57);
+        // Fade the controls first, so the moving title never runs over them.
+        if(folded<.22f){
+            if(folded>0)c.saveLayerAlpha(X-1,h-180,X+W+1,h,Math.round(255*(1-folded/.22f)));
+            long whole=pos/1000;
+            if(whole!=secondsShown) {
+                secondsShown=whole;elapsed=whole/60+":"+(whole%60<10?"0":"")+(whole%60);
+            }
+            label(c,elapsed,X,h-143,24.5f,0xffc5cbd2,medium,Paint.Align.LEFT);
+            float gap=Math.max(70,p.measureText(elapsed)+15);
+            pattern.draw(c,X+gap,h-143,W-gap,56,resting||track.paused()?3:prefs.style,
+                    track.duration>0?clamp(pos/(float)track.duration):-1,
+                    accent,pos*.001,track.seed,energy,false);
+            skip(c,center-122,h-59,-1,track.can(android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS)?WHITE:0xff535963);
+            skip(c,center+122,h-59,1,track.can(android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT)?WHITE:0xff535963);
+            if(folded>0)c.restore();
         }
-        label(c,elapsed,X,h-143,24.5f,0xffc5cbd2,medium,Paint.Align.LEFT);
-        float gap=Math.max(70,p.measureText(elapsed)+15);
-        pattern.draw(c,X+gap,h-143,W-gap,44,resting?3:prefs.style,
-                track.duration>0?clamp(pos/(float)track.duration):-1,
-                accent,pos*.001,track.seed,energy,false);
-        float y=h-59;
-        skip(c,center-122,y,-1,track.can(android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS)?WHITE:0xff535963);
-        skip(c,center+122,y,1,track.can(android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT)?WHITE:0xff535963);
-        c.save();c.translate(center,y);float k=1-push*.09f;c.scale(k,k);fill(accent);
-        c.drawCircle(0,0,41,p);fill(0xff0a0d0f);
-        c.drawRoundRect(-13,-15,-4,15,3,3,p);c.drawRoundRect(4,-15,13,15,3,3,p);
+        c.save();c.translate(center+folded*(W/2-40),h-59+7*folded);
+        float k=(1-push*.09f)*(1-.14f*folded);c.scale(k,k);
+        fill(accent);c.drawCircle(0,0,41,p);fill(0xff0a0d0f);
+        if(track.paused()){
+            path.rewind();path.moveTo(-12,-16);path.quadTo(-12,-22,-7,-19);
+            path.lineTo(19,-3);path.quadTo(24,0,19,3);path.lineTo(-7,19);
+            path.quadTo(-12,22,-12,16);path.close();c.drawPath(path,p);
+        }else{
+            c.drawRoundRect(-13,-15,-4,15,3,3,p);c.drawRoundRect(4,-15,13,15,3,3,p);
+        }
         c.restore();
     }
 }

@@ -82,4 +82,38 @@ public class PatternTest {
             assertEquals(style==3,draw(style,8,10,null).sameAs(draw(style,8,72,null)));
         }
     }
+
+    @Test public void sectionChangesAreLargeEnoughToSee(){
+        int n=Rhythm.COUNT;
+        TrackPattern profile=new TrackPattern(n);
+        float[] a=new float[n],b=new float[n],m=new float[n],w=new float[n];
+        int similar=0,count=0;
+        double change=0,wave=0;
+        for(int seed=1;seed<=50;seed++){
+            for(int t=0;t<180;t++){
+                profile.sample(seed,t,n,a,m);
+                profile.sample(seed,t+6,n,b,w);
+                double delta=distance(a,b);
+                if(delta<.15)similar++;
+                change+=delta;wave+=distance(m,w);count++;
+            }
+        }
+        assertTrue("bars "+change/count,change/count>.29);
+        assertTrue("wave and dots "+wave/count,wave/count>.31);
+        assertTrue("similar "+similar,similar<count*.1);
+    }
+    @Test public void transientsStandOutEvenWithNearlyConstantVolume(){
+        Spectrum.Envelope e=new Spectrum.Envelope();
+        byte[] fft=new byte[1024];
+        for(int i=2;i<fft.length;i+=2)fft[i]=14;
+        for(int i=0;i<80;i++)e.update(fft,.74f);
+        float[] bed=e.levels.clone();
+        fft[4]=62;
+        float[] accent=e.update(fft,.74f);
+        assertTrue(max(accent)>max(bed)+.28f);
+        assertTrue(accent[1]>accent[18]+.28f);
+        assertTrue(Spectrum.loudness(-150,-50)>Spectrum.loudness(-1150,-50)+.14f);
+        e.reset();
+        assertArrayEquals(new Spectrum.Envelope().update(fft,.74f),e.update(fft,.74f),0f);
+    }
 }

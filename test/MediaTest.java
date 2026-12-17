@@ -49,4 +49,32 @@ public class MediaTest {
             assertNotNull(live.extract(note("demo.player",12,"news","새 앨범 발매","오늘 공개")));
         }
     }
+
+    @Test public void oneUiOngoingCardInEveryVisibleFieldAndMetadata(){
+        try(org.robolectric.android.controller.ActivityController<ClockActivity> ctl=Robolectric.buildActivity(ClockActivity.class).setup()){
+            Live live=ctl.get().live;
+            String label="MediaOngoingActivity";
+            assertNull("title",live.extract(note(UI,31,"SYS",label,"")));
+            assertNull("body",live.extract(note(UI,32,"SYS","시스템 UI",label)));
+            assertNull("channel",live.extract(note(UI,33,"Media_Ongoing_Activity_channel","Music controls","Unknown")));
+            for(String key:new String[]{Notification.EXTRA_SUB_TEXT, Notification.EXTRA_BIG_TEXT,
+                    Notification.EXTRA_TITLE_BIG, Notification.EXTRA_SUMMARY_TEXT, Notification.EXTRA_TEMPLATE}){
+                StatusBarNotification row=note(UI,34,"SYS","System UI","Unknown");
+                row.getNotification().extras.putString(key,"oneui/MediaOngoingActivity:2");
+                assertNull(key,live.extract(row));
+            }
+            StatusBarNotification lines=note("com.samsung.android.systemui",35,"SYS","재생","내용");
+            lines.getNotification().extras.putCharSequenceArray(Notification.EXTRA_TEXT_LINES,
+                    new CharSequence[]{"노래", "Media Ongoing Activity"});
+            assertNull(live.extract(lines));
+            StatusBarNotification ticker=note(UI,36,"SYS","제어","내용");
+            ticker.getNotification().tickerText="MEDIA-ONGOING-ACTIVITY";
+            assertNull(live.extract(ticker));
+            StatusBarNotification tag=new StatusBarNotification("demo.player",UI,37,"MediaOngoingActivity:9",42,42,
+                    0,note(UI,37,"SYS","제어","내용").getNotification(),Process.myUserHandle(),System.currentTimeMillis());
+            assertNull(live.extract(tag));
+            assertNotNull(live.extract(note("demo.chat",38,"messages","친구","MediaOngoingActivity")));
+            assertNotNull(live.extract(note(UI,39,"BatteryOngoingActivity","과열 경고","충전을 중단했습니다.")));
+        }
+    }
 }

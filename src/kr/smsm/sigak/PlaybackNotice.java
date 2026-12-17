@@ -8,10 +8,37 @@ import java.util.Locale;
 /** Classify the duplicate card only in our local list. Never dismiss a system notification. */
 final class PlaybackNotice {
     private PlaybackNotice() {}
+    private static final String[] CARD_FIELDS={
+        Notification.EXTRA_TITLE, Notification.EXTRA_TITLE_BIG, Notification.EXTRA_TEXT,
+        Notification.EXTRA_BIG_TEXT, Notification.EXTRA_SUB_TEXT, Notification.EXTRA_SUMMARY_TEXT,
+        Notification.EXTRA_INFO_TEXT, Notification.EXTRA_TEMPLATE, "androidx.core.app.extra.COMPAT_TEMPLATE"
+    };
+
+    // One UI can post "MediaOngoingActivity" with no media session, category,
+    // actions or ongoing flag. The identifier may itself be the visible text.
+    private static boolean ongoingMedia(CharSequence value) {
+        if (value==null || value.length()<20) return false;
+        String id=key(value).replace(".","").replace("\u200b","").replace("\t","");
+        return id.contains("mediaongoingactivity") || id.contains("ongoingactivitymedia");
+    }
+
+    private static boolean ongoingCard(StatusBarNotification row) {
+        Notification n=row.getNotification();
+        if (ongoingMedia(n.getChannelId()) || ongoingMedia(row.getTag()) || ongoingMedia(n.getGroup())
+                || ongoingMedia(row.getGroupKey()) || ongoingMedia(n.getShortcutId()) || ongoingMedia(n.category)
+                || ongoingMedia(n.tickerText)) return true;
+        for (String field:CARD_FIELDS)
+            if (ongoingMedia(n.extras.getCharSequence(field))) return true;
+        CharSequence[] lines=n.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+        if (lines!=null) for (CharSequence line:lines) if (ongoingMedia(line)) return true;
+        return false;
+    }
 
     static boolean isPlayer(StatusBarNotification row, Song track, Song previous) {
         Notification n = row.getNotification();
         Bundle extras = n.extras;
+        boolean system = fromSystemUi(row);
+        if (system && ongoingCard(row)) return true;
         if (Notification.CATEGORY_TRANSPORT.equals(n.category)
                 || extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
                 || extras.containsKey("android.compactActions")
@@ -23,7 +50,6 @@ final class PlaybackNotice {
                 || Notification.CATEGORY_ALARM.equals(n.category) || extras.containsKey(Notification.EXTRA_MESSAGES)) return false;
 
         String owner = row.getPackageName();
-        boolean system = fromSystemUi(row);
         boolean source = track != null && owner.equals(track.source);
         if (!system && !source) return false;
         if (mediaChannel(n.getChannelId()) || mediaChannel(row.getTag()) || mediaChannel(n.getGroup())) return true;
@@ -52,6 +78,7 @@ final class PlaybackNotice {
 
     private static boolean systemUi(String p) {
         return "com.android.systemui".equals(p) || "com.samsung.android.systemui".equals(p)
+                || (p!=null && (p.startsWith("com.android.systemui.") || p.startsWith("com.samsung.android.systemui.")))
                 || "android".equals(p) || "com.samsung.android.app.aodservice".equals(p);
     }
 
@@ -75,7 +102,7 @@ final class PlaybackNotice {
         return id.equals("media") || id.equals("music") || id.equals("playback")
                 || id.equals("mediaplay") || id.contains("mediaplayer") || id.contains("mediaplayback")
                 || id.contains("mediacontrol") || id.contains("mediasession") || id.contains("mediaoutput")
-                || id.contains("mediaresumption") || id.contains("nowplaying") || id.contains("ongoingactivitymedia")
+                || id.contains("mediaresumption") || id.contains("nowplaying") || ongoingMedia(id)
                 || id.contains("nowbarmedia") || id.contains("nowbarmusic")
                 || id.contains("musicplayer") || id.contains("musiccontrol") || id.contains("musicplayback");
     }

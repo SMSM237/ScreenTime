@@ -42,7 +42,7 @@ final class Rhythm {
             for(int j=0;j<2;j++){
                 c.save();
                 if(j==1)c.clipRect(x-stroke,y-height,mid,y+height);
-                p.setColor(j==1?accent:0xff50575e);
+                p.setColor(j==1?accent:0xff68747c);
                 if(style==1)c.drawPath(line,p);
                 else c.drawLine(x+stroke/2,y,x+w-stroke/2,y,p);
                 c.restore();
@@ -50,14 +50,14 @@ final class Rhythm {
         }else{
             for(int i=0;i<n;i++){
                 float px=x+(i+.5f)*dx;
-                p.setColor(px<=mid?accent:0xff4a5057);
+                p.setColor(px<=mid?accent:0xff68747c);
                 if(style==0){
                     p.setStyle(Paint.Style.STROKE);
                     float r=Math.max(.8f,values[i]-stroke*.43f);
                     c.drawLine(px,y-r,px,y+r,p);
                 }else{
                     p.setStyle(Paint.Style.FILL);
-                    c.drawCircle(px,y+motion[i],dx*(.255f+.11f*(values[i]*2/height)),p);
+                    c.drawCircle(px,y+motion[i],dx*(.30f+.115f*(values[i]*2/height)),p);
                 }
             }
         }

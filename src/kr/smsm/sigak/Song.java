@@ -8,6 +8,8 @@ final class Song {
     final long duration,position,at,actions;
     final float speed;
     final int seed;
+    final long pausedSince;
+    boolean paused(){return pausedSince>=0;}
     Song(String name,long length,long pos,long anchor,float rate,long allowed) {
         this(name,length,pos,anchor,rate,allowed,"","","","");
     }
@@ -15,10 +17,17 @@ final class Song {
          String artist,String album,String mediaId,String source) {
         this.artist=artist;this.source=source;
         title=name; duration=Math.max(0,length);position=Math.max(0,pos);
-        at=anchor;speed=rate;actions=allowed;
+        at=anchor;speed=rate;actions=allowed;pausedSince=-1;
         // Never include the clock or callback timestamp. Seeking back to a section
         // should reconstruct the same pattern when live data isn't available.
         seed=Objects.hash(title,artist,album,mediaId,duration/1000);
+    }
+    // Keep the original identity, even when the player clears its metadata
+    // or incorrectly continues to report a positive speed on pause.
+    Song(Song track,long stoppedAt,long since,long allowed){
+        title=track.title; artist=track.artist; source=track.source; seed=track.seed;
+        duration=track.duration; position=Math.max(0,stoppedAt);
+        pausedSince=since; at=since; speed=0; actions=allowed;
     }
     boolean sameTrack(Song other){
         return other!=null && seed==other.seed && title.equals(other.title)

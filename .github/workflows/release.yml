@@ -1,9 +1,9 @@
-name: Publish ScreenTime 0.3.1
+name: Publish ScreenTime 0.3.2
 on:
   push:
     branches: [main]
     paths:
-      - 'downloads/ScreenTime-0.3.1.apk'
+      - 'downloads/ScreenTime-0.3.2.apk'
       - '.github/workflows/release.yml'
 
 permissions:
@@ -21,31 +21,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          apk=ScreenTime-0.3.1.apk
-          digest=0a22c65243613991ee6c874449583a0d12736f1ae24c78e164ca1af628692336
+          apk=ScreenTime-0.3.2.apk
+          digest=434a6a5226c6204263de9ea352195f483028e1c4ea5e0c2f48ee80312e2d0c16
           # Decode the JSON content field so the CLI only handles text.
           gh api "repos/$GITHUB_REPOSITORY/contents/downloads/$apk?ref=$GITHUB_SHA" \
             --jq '.content' | base64 --decode > "$apk"
           printf '%s  %s\n' "$digest" "$apk" > "$apk.sha256"
           sha256sum -c "$apk.sha256"
           cat > notes.md <<'NOTES'
-          ## ScreenTime 0.3.1
+          ## ScreenTime 0.3.2
 
-          Android 12 이상에서 아래 **ScreenTime-0.3.1.apk**를 설치하세요. 기존 ScreenTime 및 시각 앱 위에 그대로 업데이트할 수 있습니다.
+          Android 12 이상에서 아래 **ScreenTime-0.3.2.apk**를 설치하세요. 기존 ScreenTime 및 시각 앱 위에 그대로 업데이트할 수 있습니다.
 
-          - 상단바의 음악 재생 컨트롤을 ScreenTime 알림 목록에서 제외했습니다. 음악만 재생하면 초와 하단 플레이어가 함께 보입니다. 휴대폰 상단바의 재생 버튼은 그대로 사용할 수 있습니다.
-          - 막대·물결·점 패턴이 곡과 재생 구간에 따라 바뀝니다. 기본 모드는 곡 정보와 재생 위치를 사용합니다.
-          - 저음·고음과 소리의 강약에 맞추려면 **시계 숫자 → 기기 연결 → 실제 소리에 반응**을 켜고 마이크 권한을 허용하세요. 기기에서 출력 분석을 지원하지 않으면 기본 패턴을 사용합니다.
+          - 일시정지하면 30초간 같은 자리에 ▶가 표시됩니다. 그 뒤에는 아래쪽에 곡명과 ▶만 남습니다. 음악 앱이 재생 세션을 유지하는 동안 시계에서 바로 이어 들을 수 있습니다.
+          - One UI의 `MediaOngoingActivity`가 시계의 알림 공간을 차지하던 문제를 수정했습니다. 휴대폰 상단바의 미디어 버튼은 그대로 사용할 수 있습니다.
+          - 기본 패턴은 곡 정보와 재생 위치에 따라 봉우리의 위치와 개수, 물결의 폭이 달라집니다. 실제 소리에 맞추려면 **시계 숫자 → 기기 연결 → 실제 소리에 반응**을 켜고 마이크 권한을 허용하세요.
 
-          [두 곡의 재생 구간별 패턴 비교](https://github.com/SMSM237/ScreenTime/blob/v0.3.1/screenshots/patterns.gif)
+          [일시정지 화면](https://github.com/SMSM237/ScreenTime/tree/v0.3.2#잠시-멈췄다가-이어-듣기) · [두 곡의 재생 패턴 비교](https://github.com/SMSM237/ScreenTime/blob/v0.3.2/screenshots/patterns.gif)
 
-          Android 17 Robolectric 자동 테스트 26개를 통과했습니다. 실기기에서의 One UI 알림 형식과 음악 앱별 오디오 출력은 추가 확인이 필요합니다.
+          Android 17 Robolectric 자동 테스트 33개를 통과했습니다. 실물 폴드8의 One UI 알림과 음악 앱별 재생 동작은 추가 확인이 필요합니다.
           NOTES
-          if ! gh release view v0.3.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create v0.3.1 "$apk" "$apk.sha256" \
+          if ! gh release view v0.3.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v0.3.2 "$apk" "$apk.sha256" \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --title 'ScreenTime 0.3.1' --notes-file notes.md
+              --title 'ScreenTime 0.3.2' --notes-file notes.md
           fi
-          gh release view v0.3.1 --repo "$GITHUB_REPOSITORY" --json url,assets,isDraft
-          gh release download v0.3.1 --repo "$GITHUB_REPOSITORY" --pattern "$apk" --dir verify
+          gh release view v0.3.2 --repo "$GITHUB_REPOSITORY" --json url,assets,isDraft
+          gh release download v0.3.2 --repo "$GITHUB_REPOSITORY" --pattern "$apk" --dir verify
           cmp "$apk" "verify/$apk"

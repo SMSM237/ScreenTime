@@ -112,19 +112,37 @@ final class Spectrum {
     // Visualizer levels are in millibels. Keep transient peaks visible even in a quiet passage.
     static float loudness(int rms,int peak){
         if(rms==0 && peak==0)return 1;
-        return .76f*Rail.clamp((rms+6100)/4900f)+.24f*Rail.clamp((peak+4700)/4200f);
+        // Preserve differences between loud passages up to -1 dB.
+        float body=Rail.clamp((rms+5900)/5800f);
+        return .74f*body*(.35f+.65f*body)+.26f*Rail.clamp((peak+4500)/4400f);
     }
 
     static final class Envelope {
         final float[] levels=new float[24];
+        private final float[] fast=new float[24],baseline=new float[24];
         private boolean received;
-        void reset(){Arrays.fill(levels,0);received=false;}
+        void reset(){
+            Arrays.fill(levels,0);Arrays.fill(fast,0);Arrays.fill(baseline,0);received=false;
+        }
         float[] update(byte[] fft,float strength){
-            boolean signal=measure(fft,levels,strength);
-            received|=signal;
+            boolean signal=measure(fft,fast,strength);
             // An unsupported route can return zero forever. Once sound has been
             // measured, actual silence should settle rather than start a fake beat.
-            return received?levels.clone():null;
+            if(!received&&!signal)return null;
+            float mean=0;
+            for(float value:fast)mean+=value;
+            mean/=fast.length;
+            for(int i=0;i<fast.length;i++){
+                // Compare each band to its own last ~1.2 s. A new drum hit or
+                // vocal stands out even when the output normalizes volume.
+                float v=fast[i];
+                if(!received)baseline[i]=v;
+                float contrast=(v-mean)*.48f+(v-baseline[i])*1.65f;
+                levels[i]=Rail.clamp(Math.max(.27f*v,.83f*v+contrast));
+                baseline[i]+=.03f*(v-baseline[i]);
+            }
+            received=true;
+            return levels.clone();
         }
     }
     static boolean measure(byte[] fft,float[] envelope){return measure(fft,envelope,1);}
