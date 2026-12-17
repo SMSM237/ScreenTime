@@ -10,7 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SMSM237/ScreenTime/raw/refs/heads/main/downloads/ScreenTime-0.3.0.apk"><strong>v0.3.0 APK 다운로드</strong></a> ·
+  <a href="https://github.com/SMSM237/ScreenTime/releases/download/v0.3.0/ScreenTime-0.3.0.apk"><strong>APK 다운로드</strong></a> ·
+  <a href="https://github.com/SMSM237/ScreenTime/releases/tag/v0.3.0">v0.3.0 릴리스</a> ·
   <a href="downloads/ScreenTime-0.3.0.apk.sha256">SHA-256</a> · Android 12 이상 · <a href="LICENSE">MIT</a> · SMSM
 </p>
 
@@ -18,7 +19,7 @@
 
 ## 처음 사용하기
 
-1. [ScreenTime-0.3.0.apk](https://github.com/SMSM237/ScreenTime/raw/refs/heads/main/downloads/ScreenTime-0.3.0.apk)를 설치합니다. 기존 **시각** 앱을 사용 중이면 삭제하지 않고 업데이트하세요. 이름과 아이콘이 바뀌어도 기존 설정은 이어집니다.
+1. [ScreenTime-0.3.0.apk](https://github.com/SMSM237/ScreenTime/releases/download/v0.3.0/ScreenTime-0.3.0.apk)를 설치합니다. 기존 **시각** 앱을 사용 중이면 삭제하지 않고 업데이트하세요. 이름과 아이콘이 바뀌어도 시계 디자인 설정은 유지됩니다.
 2. 가로 화면에서 **숫자**를 누르면 상세 설정이 열립니다. 시계만 쓸 때는 별도 권한이 필요 없습니다.
 3. 알림과 음악을 함께 보려면 **기기 연결 → 알림 접근 허용하기**를 누르고 Android 설정에서 **ScreenTime**을 허용합니다. 앱으로 돌아와 **완료**를 누릅니다.
 
